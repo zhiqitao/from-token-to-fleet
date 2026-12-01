@@ -22,6 +22,10 @@ MiniMax-M3.1-Flash (new, joined r4). All im-eglb/qwen38, reasoning_effort=max.
 
 ## Per-round cycle (repeat R = 4, 5, ... 14)
 
+**LOOP BUDGET (user directive 2026-11-22): run up to 50 review+rework iterations, stop earlier ONLY on genuine convergence (a round returning ZERO CONFIRMED defects after real fixes, standards unchanged). Do not lower standards to force convergence; do not stop while real P0/P1 remain.**
+
+**Reviewer-fleet track (parallel to loop_v3 rounds): 7-model whole-PDF panel with per-model customized prompts. R1=69 findings/45 fixed, R2=91/71 fixed, R3=62 (3 P0 + 7 P1, triage in progress). Deliverable currently 5.43MB/527pp (sha e03d7277).**
+
 1. **DATA** — `render/review_loop.py text R <model>` (6 chunks, whole manuscript
    md) + `vision R <model>` (11 batches, 87 figure pages at 150 dpi from the
    CURRENT built PDF). After any rebuild: re-render pages + manifest

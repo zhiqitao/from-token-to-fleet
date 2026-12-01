@@ -70,7 +70,7 @@ echo "== pack_objstm (object-stream compression: ~42% smaller, gates must pass) 
 cd "$REPO"
 # pikepdf lives only in the Hermes venv; fall back to it if base python3 lacks it.
 _VENV_PY="$HOME/.hermes/hermes-agent/venv/bin/python3"
-if "$VENV_PY" -c "import pikepdf" >/dev/null 2>&1; then
+if "$_VENV_PY" -c "import pikepdf" >/dev/null 2>&1; then
     _PACKPY="$_VENV_PY"
 else
     _PACKPY="python3"
