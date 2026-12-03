@@ -66,6 +66,22 @@ cd "$REPO"
 python3 render/fix_pdf_meta.py render/latex/book.fig.pdf \
         render/build/from-token-to-fleet-v20260913.pdf
 
+echo "== merge_fig_fonts (collapse per-figure DejaVu subsets + objstm pack) =="
+cd "$REPO"
+# venv python (fontTools + pikepdf) — define once, before any use.
+_VENV_PY="$HOME/.hermes/hermes-agent/venv/bin/python3"
+# merge_fig_fonts needs fontTools — reuse the venv python if it has it.
+if "$_VENV_PY" -c "import fontTools" >/dev/null 2>&1; then
+    _MERGEPY="$_VENV_PY"
+else
+    _MERGEPY="python3"
+fi
+"$_MERGEPY" render/merge_fig_fonts.py --src render/build/from-token-to-fleet-v20260913.pdf \
+        --out render/build/from-token-to-fleet-v20260913.fontmerged.pdf --objstm
+python3 render/verify_merge.py render/build/from-token-to-fleet-v20260913.pdf \
+        render/build/from-token-to-fleet-v20260913.fontmerged.pdf
+mv render/build/from-token-to-fleet-v20260913.fontmerged.pdf render/build/from-token-to-fleet-v20260913.pdf
+
 echo "== pack_objstm (object-stream compression: ~42% smaller, gates must pass) =="
 cd "$REPO"
 # pikepdf lives only in the Hermes venv; fall back to it if base python3 lacks it.
