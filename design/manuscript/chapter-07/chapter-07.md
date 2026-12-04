@@ -77,13 +77,13 @@ $$
 KV_{\text{MHA per-token}} = 2 \times n_\text{layers} \times d_\text{hidden} \times B
 $$
 
-Real 70B-class dense models commonly use **grouped-query attention (GQA)**: LLaMA-3 70B, for instance, has 64 query heads but only 8 KV-heads of head_dim 128, so per-token KV shrinks by the head ratio to
+Real 70B-class dense models commonly use **grouped-query attention (GQA)**: LLaMA-3 70B, for instance, has 64 query heads but only 8 KV-heads of head_dim 128 — the released model configuration lists `num_key_value_heads = 8` [1P][FACT], and that count is that checkpoint's geometry, not a property of every 70B model — so per-token KV shrinks by the head ratio to
 
 $$
 KV_{\text{GQA per-token}} = 2 \times n_\text{layers} \times n_\text{KV-heads} \times d_\text{head} \times B = 2 \times 80 \times (8 \times 128) \times 2 \text{ B} \approx 0.33 \text{ MB/token}
 $$
 
-— about **8× smaller**. For the canonical 9.2K context that is ~3 GB of KV instead of ~24 GB, and the fleet-sizing arithmetic of Chapter 17 changes accordingly (many more concurrent requests fit for KV). We keep the full-MHA bound as the canonical conservative teaching bound, not the *chosen* model's worst case — the honest move is to read the model card’s KV-head count and substitute it into the GQA formula above. The framework is unchanged; only the constant changes. (the GQA variant's per-token constant is tracked alongside the canonical workload's other constants.)
+— about **8× smaller** [1P][DERIVED]. For the canonical 9.2K context that is ~3 GB of KV instead of ~24 GB, and the fleet-sizing arithmetic of Chapter 17 changes accordingly (many more concurrent requests fit for KV). We keep the full-MHA bound as the canonical conservative teaching bound, not the *chosen* model's worst case — the honest move is to read the model card’s KV-head count and substitute it into the GQA formula above. The framework is unchanged; only the constant changes. (the GQA variant's per-token constant is tracked alongside the canonical workload's other constants.)
 
 ![Fig 7.1 — Grouped-Query Attention cuts per-token KV. The head glyphs are schematic; the load-bearing number is the **n_q : n_kv ratio (8 : 1 here)** — 8 query heads share one K/V head, so the per-token KV falls ~8× (the full arithmetic is in the text below). [ILLUSTRATIVE][DERIVED]](figures/fig-07-0703.png)
 
