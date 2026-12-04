@@ -1,0 +1,156 @@
+[
+ {
+  "model": "DeepSeek-V4.1-Flash",
+  "id": "R31-001",
+  "severity": "P2",
+  "page": 34,
+  "chapter": "2",
+  "evidence": "Page 34 (printed p. 16): \"KV 24.1 GB per request (24.9 GB on the 9.5K-token slot-counting basis) against the 640 GB pool — i.e. the ~436 GB KV budget after the 140 GB of weights and the ~64 GB reserve (640 − 140 − 64 = 436). Two KV bases, named: at the pre-generation 9.2K-input point the request's KV is 24.1 GB, so the host footprint is ~228 GB (140 GB weights + ~64 GB runtime/workspace reserve + 24.1 GB KV); at the end-of-generation 9.5K resident basis the same host holds ~229 GB (140 + 64 + 24.9 GB — the figure Ch 7 Fig 7.8 uses).\"",
+  "issue": "The ~228 GB and ~229 GB footprints sum the full ~64 GB runtime/workspace reserve for a single request, which overstates the per-request footprint. The ~64 GB reserve is a host-level planning reserve (CUDA context, activations, NCCL, warmup pool) shared across all in-flight requests; only a fraction of it should be attributed to one request in a per-request residency figure. The 228 GB number therefore conflates per-request residency (weights + this request's KV) with the whole-host deployment footprint (weights + host-wide reserve + this request's KV). Compare page 30, which uses the correct per-request residency form: \"the ~165 GB residency floor\" = 140 GB weights + 24.9 GB KV. Page 146 (printed p. 146) also states clearly that the runtime reserve turns the ~165 GB floor into a larger deployment footprint; it does not enter per-request residency.",
+  "fix_instruction": "Relabel the ~228 GB / ~229 GB figures as the whole-host footprint for one in-flight request (weights + host-wide reserve + this request's KV), or split the reserve: attribute only a per-request share to the residency floor (~165 GB) and keep the full ~64 GB in the host-level figure. Add an explicit note that the ~64 GB is not a per-request cost.",
+  "confidence": "0.82"
+ },
+ {
+  "model": "DeepSeek-V4.1-Flash",
+  "id": "R31-002",
+  "severity": "P3",
+  "page": 130,
+  "chapter": "5",
+  "evidence": "Page 130 (printed p. 113): \"~285,000 tokens per dollar at 300 output tokens/request ... 50 × (1 + 9,200/300) ≈ 1,583 tok/s × 3600 ÷ $20\". Page 130–131 (printed p. 118–119) then states \"the prefill leg consumes ~97% of the tokens per request (9,200 ÷ 9,500)\".",
+  "issue": "The ~285,000 combined-tokens-per-dollar figure is derived from 50 output tok/s × (1 + 9,200/300) ≈ 1,583 tok/s combined, which correctly counts the ~9,200 input tokens plus the ~300 output tokens per request. However, the derivation implicitly assumes every prefill token runs at the same 50 tok/s throughput as decode, which contradicts the chapter's own stated operating point: 50 tok/s is a low-batch decode rate (~20 ms/token), while prefill is compute-bound and the chapter elsewhere cites the ~19,800 tok/s sustained-planning prefill rate. Using 50 tok/s for prefill tokens understates the combined-tokens-per-dollar figure substantially (the combined rate should be dominated by prefill throughput, not decode throughput). The result is a self-inconsistent per-dollar figure, and the caption admits it is a 'low-batch illustration' without acknowledging that prefill cannot run at decode's 50 tok/s rate.",
+  "fix_instruction": "Recompute the combined-tokens-per-dollar figure using separate prefill and decode rates (e.g., prefill at the chapter's ~19,800 tok/s planning rate, decode at 50 tok/s), or explicitly state that the ~285,000 figure deliberately applies a single low rate to both legs and is therefore a conservative floor, not a realistic combined-throughput estimate. Add a note that a realistic combined figure would be dominated by the much higher prefill rate.",
+  "confidence": "0.65"
+ },
+ {
+  "model": "DeepSeek-V4.1-Flash",
+  "id": "R31-003",
+  "severity": "P3",
+  "page": 156,
+  "chapter": "6",
+  "evidence": "Page 156 (printed p. 132): Figure 6.2 caption: \"Figure-art note: the in-figure blue threshold label reads SLO 2 s (TTFT budget) — an erratum in the figure art for the 2 s p95 TTFT ceiling. The line is the ceiling that the 1.2 s design budget relaxes to; it is not a second budget.\"",
+  "issue": "The figure is described as showing a threshold line labeled 'SLO 2 s (TTFT budget)', and the caption explicitly calls this an erratum. The label conflates the 2 s p95 TTFT ceiling with the 1.2 s TTFT design budget. The chapter's own text (§6.1.1, §6.3) distinguishes the 1.2 s design budget from the 2 s p95 SLO ceiling, and the caption acknowledges the label is wrong but leaves the wrong label in the figure. A reader who reads only the figure will take away the incorrect 2 s budget value.",
+  "fix_instruction": "Fix the figure art so the threshold line reads 'p95 TTFT SLO ceiling = 2 s' (not 'TTFT budget'), and remove the erratum note once the art is corrected. If the art cannot be regenerated, place the corrected label as a prominent in-figure callout rather than relying on a caption note.",
+  "confidence": "0.88"
+ },
+ {
+  "model": "DeepSeek-V4.1-Flash",
+  "id": "R31-004",
+  "severity": "P3",
+  "page": 153,
+  "chapter": "6",
+  "evidence": "Page 153 (printed p. 129): Figure 6.1 caption: \"Figure-art note: the third printed entry in the workload box (concurrency) is an erratum in the figure art for the offered request rate λ; it is not a workload metric. Concurrency proper is derived on the serving side (in-flight = λ × W, Little's law), the same classification this figure gives queue depth.\"",
+  "issue": "The figure's workload box lists 'concurrency' as a workload metric, which the text and caption both say is wrong (concurrency is derived, not an input). The figure art carries a known erratum. This is the same class of defect as R31-003: an acknowledged figure error that remains visible in the figure and could mislead a reader who skims the figure.",
+  "fix_instruction": "Remove 'concurrency' from the workload box in the figure art and replace it with a workload-only quantity (e.g., 'token profile' already present, or 'request-rate λ'); remove the erratum note once fixed.",
+  "confidence": "0.85"
+ },
+ {
+  "model": "DeepSeek-V4.1-Flash",
+  "id": "R31-005",
+  "severity": "P3",
+  "page": 69,
+  "chapter": "3",
+  "evidence": "Page 69 (printed p. 45), Table 3-1, row 'Active parameters per token': \"70B — restates the 70B input: all parameters are active for every token in a dense model, so no separate quantity is computed [canonical scenario][ASSUMPTION]\".",
+  "issue": "The row is labeled [canonical scenario][ASSUMPTION], but the value '70B' is not an assumption — it is a direct restatement of the 70B parameter input (which is itself an assumption on the 'Total parameters' row) combined with a definitional fact (dense models activate all parameters). The epistemic status should reflect that this is a definitional restatement derived from the input, not a separately chosen assumption. The current labeling implies the reader is being asked to accept '70B active' as a new scenario choice, which is misleading. Compare the 'Total parameters' row, which correctly carries [canonical scenario][ASSUMPTION] for the 70B input itself.",
+  "fix_instruction": "Relabel the 'Active parameters per token' row as [canonical scenario][DERIVED] (derived from the 70B total-parameter input plus the dense-model definition that all parameters are active), or keep [ASSUMPTION] only if the derivation note makes clear that it is not a second independent assumption.",
+  "confidence": "0.6"
+ },
+ {
+  "model": "DeepSeek-V4.1-Flash",
+  "id": "R31-006",
+  "severity": "P3",
+  "page": 51,
+  "chapter": "3",
+  "evidence": "Page 51 (printed p. 51, first bullet under §3.6): \"For a dense 70B model, provision 140 GB of FP16 weight memory per host. For an MoE model with ~47B total and ~12.8B active, distinguish two numbers: the resident budget (the full expert set, ~47B × 2 bytes ≈ 94 GB, unless experts are offloaded/swapped) and the active per-token footprint (~12.8B × 2 bytes ≈ 25.6 GB read per token).\"",
+  "issue": "The text correctly distinguishes resident budget (~94 GB) from active per-token read (~25.6 GB), but the sentence 'For a dense 70B model, provision 140 GB of FP16 weight memory per host' uses 'per host' when the 140 GB is per model and must be sharded across the host's GPUs (17.5 GB per GPU on the canonical 8×H100 host, as the same chapter later states on p. 53). The 'per host' framing is technically true for an 8-GPU host but obscures that the 140 GB is not resident on any single GPU; on a smaller host (e.g., 2×H100) it would not fit. The parallel sentence for MoE says 'the resident budget' without the per-host qualifier, creating an asymmetry.",
+  "fix_instruction": "Change 'per host' to 'across the host's GPUs' (or 'as a model-wide resident set, sharded across the host') in the dense-model sentence, matching the MoE sentence's model-wide framing. Add the per-GPU shard size (140 GB ÷ number of GPUs) for clarity.",
+  "confidence": "0.55"
+ },
+ {
+  "model": "GLM-5.3-Flash",
+  "id": "F-01",
+  "severity": "P3",
+  "page": 153,
+  "chapter": "Ch. 6 (Measuring What Matters) — Figure 6.1",
+  "evidence": "Figure art (extracted text, PDF p.153) prints the workload box as: \"Workload metrics / rps · token profile · concurrency\". The normative text one page earlier (PDF p.151, §6.1.1) states: \"Concurrency is not a workload input: it is a serving-side quantity derived from the arrival rate and the time in system (Little's law), so it belongs with queue depth on the scheduler side, not in this layer.\" The caption itself concedes the art is wrong: \"Figure-art note: the third printed entry in the workload box (concurrency) is an erratum in the figure art for the offered request rate λ; it is not a workload metric.\"",
+  "issue": "Figure 6.1's printed artwork contradicts the chapter's own metric taxonomy: 'concurrency' appears as a workload metric in the figure even though §6.1.1 explicitly reclassifies it as a serving-side derived quantity (same class as queue depth). The caption acknowledges the erratum but the shipped figure art remains incorrect for the edition.",
+  "fix_instruction": "Regenerate the Figure 6.1 artwork replacing 'concurrency' in the workload box with 'offered request rate λ' (or 'rps · token profile · λ'), matching §6.1.1; then delete the figure-art erratum note from the caption.",
+  "confidence": 0.95
+ },
+ {
+  "model": "GLM-5.3-Flash",
+  "id": "F-02",
+  "severity": "P3",
+  "page": 156,
+  "chapter": "Ch. 6 (Measuring What Matters) — Figure 6.2",
+  "evidence": "Figure art (extracted text, PDF p.156) shows the threshold label \"SLO 2 s (TTFT budget)\". The body text (PDF p.156, caption; and PDF p.132–133, §6.3.1) states the 2 s line is the p95 ceiling, not the budget: \"the in-figure blue threshold label reads SLO 2 s (TTFT budget) — an erratum in the figure art for the 2 s p95 TTFT ceiling. The line is the ceiling that the 1.2 s design budget relaxes to; it is not a second budget.\" Also §6.3.1: \"the SLO itself is stated at p95, Ch 4) — a ceiling above the 1.2 s design budget, not a second budget.\"",
+  "issue": "Figure 6.2's in-figure label calls the 2 s line the 'TTFT budget', but the book's own convention (Ch. 4) fixes 1.2 s as the design budget and 2 s as the p95 ceiling. The caption flags this as an erratum, but the printed art still teaches the exact conflation (budget vs. ceiling) the chapter warns against.",
+  "fix_instruction": "Regenerate Figure 6.2 changing the threshold label to 'p95 TTFT ceiling 2 s' (or 'SLO ceiling 2 s'), then remove the erratum note from the caption.",
+  "confidence": 0.95
+ },
+ {
+  "model": "GLM-5.3-Flash",
+  "id": "F-03",
+  "severity": "P3",
+  "page": 43,
+  "chapter": "Ch. 2 (What Actually Happens During Inference) — Figure 2.1 caption (pattern also in Fig 1.1, PDF p.34)",
+  "evidence": "Fig 2.1 caption (PDF p.43) carries the tag pair \"[ILLUSTRATIVE][DERIVED]\" while the same caption states: \"The [ILLUSTRATIVE] tag here marks that drawing simplification, not the provenance of a plotted quantity: this figure reports no computed value\". The Preface (PDF p.20) defines Axis 2 as \"DERIVED — computed by arithmetic from stated inputs\". Fig 1.1 (PDF p.34) repeats the pattern: \"[ILLUSTRATIVE][DERIVED] — the schematic is drawn from the documented mechanism… it is not a screenshot or a measurement\", while the analogous no-quantity schematics Fig 1.2 (PDF p.35) and Fig 6.1 (PDF p.153) are tagged \"[ILLUSTRATIVE][ASSUMPTION]\".",
+  "issue": "Evidence-label inconsistency on mechanism schematics that plot no quantities: Figs 1.1 and 2.1 carry the Axis-2 tag [DERIVED] even though their own captions state the figures report no computed value, which contradicts the Preface's definition of DERIVED ('computed by arithmetic from stated inputs'); the visually and functionally identical schematics Figs 1.2 and 6.1 instead use [ILLUSTRATIVE][ASSUMPTION]. Same figure class, two different Axis-2 tags.",
+  "fix_instruction": "Retag Fig 1.1 (PDF p.34) and Fig 2.1 (PDF p.43) to [ILLUSTRATIVE][ASSUMPTION] (or drop the Axis-2 tag for no-quantity schematics), matching the treatment of Figs 1.2 and 6.1; state the rule once in the Sources/Method chapter (e.g. 'schematic figures with no plotted quantity take ASSUMPTION, never DERIVED').",
+  "confidence": 0.8
+ },
+ {
+  "model": "GLM-5.3-Flash",
+  "id": "F-04",
+  "severity": "P3",
+  "page": 27,
+  "chapter": "Ch. 1 / Ch. 3 / Ch. 4 — Appendix A cross-reference forms (Preface convention at PDF p.23)",
+  "evidence": "PDF p.27 (Ch. 1 §1.1.2): \"…all accessed 2026-08-30, the book's evidence cutoff; Appendix A §10, First-hand Sources\". PDF p.66 and p.79 (Ch. 3): \"carried in Appendix A §9A (alternative inference in detail)\"; \"in Appendix A §9A, 'Noise-stage expert selection (Wan2.2 A14B)'\". PDF p.107 (Ch. 4, Table 4-2 teaching-model box): \"Appendix A's §A.7 (Fig A.2, vendor-relative KV/compute ratios)\". The Preface (PDF p.23) fixes the convention: \"Appendix A numbers its own sections with a letter suffix, so Appendix A § 9A means Appendix A, the section labelled 9A; the appendix's figures carry A.N.\"",
+  "issue": "Three different reference forms are used for Appendix A sections: '§10' (no letter suffix), '§9A' (Preface-sanctioned form), and '§A.7' (A.N form, which the Preface reserves for the appendix's FIGURES — §A.7 therefore collides with the figure-numbering space A.1–A.5 shown in the List of Figures). At least two of the three forms violate the stated convention, and readers cannot tell whether §A.7 names a section or a figure.",
+  "fix_instruction": "Pick one appendix-section form (per the Preface, letter-suffixed '§ N.M-A' style) and normalize all citations: 'Appendix A §10' (PDF p.27) and '§A.7' (PDF p.107) must be rewritten in that form; if a tenth section exists without a letter suffix, correct the Preface convention sentence instead so the two agree.",
+  "confidence": 0.75
+ },
+ {
+  "model": "Qwen3.8-Flash-Next",
+  "id": "R31-P0-1",
+  "severity": "P0",
+  "page": "162",
+  "chapter": "Ch. 8 (Cross-reference)",
+  "evidence": "PDF Page 57: \"...sustained-bandwidth sensitivity: at 60–80% of peak the same shard takes ~8.7–6.5 ms — still inside 25 ms...\"",
+  "issue": "Arithmetic inversion in sustained-bandwidth sensitivity calculation. The text claims a higher bandwidth utilization (80%) takes longer (8.7ms) than a lower utilization (60%) (6.5ms). Calculating from the source's stated numbers: 17.5 GB / (0.8 * 3.35 TB/s) ≈ 6.54ms, and 17.5 GB / (0.6 * 3.35 TB/s) ≈ 8.72ms.",
+  "fix_instruction": "Swap the millisecond values to correctly map to the percentages. Change '~8.7–6.5 ms' to '~6.5–8.7 ms'. Ensure that '80% of peak' corresponds with '~6.5 ms' and '60% of peak' corresponds with '~8.7 ms'.",
+  "confidence": 1.0
+ },
+ {
+  "model": "Qwen3.8-Flash-Next",
+  "id": "R31-P2-1",
+  "severity": "P2",
+  "page": "569",
+  "chapter": "Metadata",
+  "evidence": "Prompt header states 'Total Pages: 569'. PDF metadata shows the document ends on page 178.",
+  "issue": "Incomplete Document Coverage. Reviewer instructions require evaluating pages front-to-back through Appendix A (listed in contents as reaching page 544). Only the first third of the book was provided in the rendered file.",
+  "fix_instruction": "Attach subsequent batches of pages so that all chapters and appendices are available for verification.",
+  "confidence": 1.0
+ },
+ {
+  "model": "HY4-Flash",
+  "id": "R31-001",
+  "severity": "P3",
+  "page": 153,
+  "chapter": "6",
+  "evidence": "PDF p.153, Fig. 6.1 art: \"rps · token profile · concurrency\"; caption: \"Figure-art note: the third printed entry in the workload box (concurrency) is an erratum in the figure art for the offered request rate λ; it is not a workload metric.\"",
+  "issue": "The figure still labels concurrency as a workload metric, contradicting the chapter’s own rule that concurrency is derived on the serving side and is not a workload input. The caption acknowledges the erratum, but the published figure remains misleading on its own.",
+  "fix_instruction": "Regenerate Fig. 6.1 so the workload box contains only offered quantities (request rate λ and token profile). Move concurrency to the serving/scheduler side or remove it entirely.",
+  "confidence": "high"
+ },
+ {
+  "model": "HY4-Flash",
+  "id": "R31-002",
+  "severity": "P3",
+  "page": 156,
+  "chapter": "6",
+  "evidence": "PDF p.156, Fig. 6.2 art: \"SLO 2 s (TTFT budget)\"; caption: \"Figure-art note: the in-figure blue threshold label reads SLO 2 s (TTFT budget) — an erratum in the figure art for the 2 s p95 TTFT ceiling.\"",
+  "issue": "The figure label conflates the 2 s p95 TTFT ceiling with the 1.2 s TTFT design budget. The surrounding text and caption explicitly distinguish the two, but the figure art itself presents the wrong quantity.",
+  "fix_instruction": "Regenerate Fig. 6.2 with the threshold labeled as the \"2 s p95 TTFT ceiling\" or equivalent, and keep the 1.2 s design budget out of the in-figure threshold label.",
+  "confidence": "high"
+ }
+]

@@ -66,7 +66,7 @@ ax.axvline(2.0, color='#27408b', ls='-.', lw=2.2)
 ax.text(v99 - 0.03, ytop * 0.98, 'p99 = %.2f s' % v99, fontsize=8.5, color='#c0392b',
         fontweight='bold', va='center', ha='right',
         bbox=dict(boxstyle='round,pad=0.15', fc='white', ec='#c0392b', lw=0.5))
-ax.text(2.03, ytop * 0.45, 'SLO 2 s (TTFT budget)', fontsize=8.5, color='#27408b',
+ax.text(2.03, ytop * 0.45, 'SLO 2 s (p95 TTFT ceiling)', fontsize=8.5, color='#27408b',
         fontweight='bold', va='center', ha='left',
         bbox=dict(boxstyle='round,pad=0.15', fc='white', ec='#27408b', lw=0.5))
 # Compact legend in the clear upper-right whitespace (the annotated lines all cluster

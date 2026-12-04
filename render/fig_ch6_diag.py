@@ -20,7 +20,7 @@ fig._hermes_print_sized = True
 ax.set_xlim(0, 10); ax.set_ylim(1.1, 7.5); ax.axis('off')
 
 levels = [
-    ('Workload metrics', 'rps · token profile · concurrency', '#e7f5ec', '#1e8449', 6.4),
+    ('Workload metrics', 'rps · token profile', '#e7f5ec', '#1e8449', 6.4),
     ('Resource metrics', 'HBM BW · MFU · KV occupancy · memory pressure', '#e7f5ec', '#1e8449', 4.3),
     ('Serving metrics', 'TTFT · TPOT · goodput', '#e7f5ec', '#1e8449', 2.2),
 ]

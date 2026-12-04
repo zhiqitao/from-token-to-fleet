@@ -1,0 +1,62 @@
+[
+ {
+  "id": "R31-001",
+  "severity": "P2",
+  "page": 34,
+  "chapter": "2",
+  "evidence": "Page 34 (printed p. 16): \"KV 24.1 GB per request (24.9 GB on the 9.5K-token slot-counting basis) against the 640 GB pool — i.e. the ~436 GB KV budget after the 140 GB of weights and the ~64 GB reserve (640 − 140 − 64 = 436). Two KV bases, named: at the pre-generation 9.2K-input point the request's KV is 24.1 GB, so the host footprint is ~228 GB (140 GB weights + ~64 GB runtime/workspace reserve + 24.1 GB KV); at the end-of-generation 9.5K resident basis the same host holds ~229 GB (140 + 64 + 24.9 GB — the figure Ch 7 Fig 7.8 uses).\"",
+  "issue": "The ~228 GB and ~229 GB footprints sum the full ~64 GB runtime/workspace reserve for a single request, which overstates the per-request footprint. The ~64 GB reserve is a host-level planning reserve (CUDA context, activations, NCCL, warmup pool) shared across all in-flight requests; only a fraction of it should be attributed to one request in a per-request residency figure. The 228 GB number therefore conflates per-request residency (weights + this request's KV) with the whole-host deployment footprint (weights + host-wide reserve + this request's KV). Compare page 30, which uses the correct per-request residency form: \"the ~165 GB residency floor\" = 140 GB weights + 24.9 GB KV. Page 146 (printed p. 146) also states clearly that the runtime reserve turns the ~165 GB floor into a larger deployment footprint; it does not enter per-request residency.",
+  "fix_instruction": "Relabel the ~228 GB / ~229 GB figures as the whole-host footprint for one in-flight request (weights + host-wide reserve + this request's KV), or split the reserve: attribute only a per-request share to the residency floor (~165 GB) and keep the full ~64 GB in the host-level figure. Add an explicit note that the ~64 GB is not a per-request cost.",
+  "confidence": "0.82"
+ },
+ {
+  "id": "R31-002",
+  "severity": "P3",
+  "page": 130,
+  "chapter": "5",
+  "evidence": "Page 130 (printed p. 113): \"~285,000 tokens per dollar at 300 output tokens/request ... 50 × (1 + 9,200/300) ≈ 1,583 tok/s × 3600 ÷ $20\". Page 130–131 (printed p. 118–119) then states \"the prefill leg consumes ~97% of the tokens per request (9,200 ÷ 9,500)\".",
+  "issue": "The ~285,000 combined-tokens-per-dollar figure is derived from 50 output tok/s × (1 + 9,200/300) ≈ 1,583 tok/s combined, which correctly counts the ~9,200 input tokens plus the ~300 output tokens per request. However, the derivation implicitly assumes every prefill token runs at the same 50 tok/s throughput as decode, which contradicts the chapter's own stated operating point: 50 tok/s is a low-batch decode rate (~20 ms/token), while prefill is compute-bound and the chapter elsewhere cites the ~19,800 tok/s sustained-planning prefill rate. Using 50 tok/s for prefill tokens understates the combined-tokens-per-dollar figure substantially (the combined rate should be dominated by prefill throughput, not decode throughput). The result is a self-inconsistent per-dollar figure, and the caption admits it is a 'low-batch illustration' without acknowledging that prefill cannot run at decode's 50 tok/s rate.",
+  "fix_instruction": "Recompute the combined-tokens-per-dollar figure using separate prefill and decode rates (e.g., prefill at the chapter's ~19,800 tok/s planning rate, decode at 50 tok/s), or explicitly state that the ~285,000 figure deliberately applies a single low rate to both legs and is therefore a conservative floor, not a realistic combined-throughput estimate. Add a note that a realistic combined figure would be dominated by the much higher prefill rate.",
+  "confidence": "0.65"
+ },
+ {
+  "id": "R31-003",
+  "severity": "P3",
+  "page": 156,
+  "chapter": "6",
+  "evidence": "Page 156 (printed p. 132): Figure 6.2 caption: \"Figure-art note: the in-figure blue threshold label reads SLO 2 s (TTFT budget) — an erratum in the figure art for the 2 s p95 TTFT ceiling. The line is the ceiling that the 1.2 s design budget relaxes to; it is not a second budget.\"",
+  "issue": "The figure is described as showing a threshold line labeled 'SLO 2 s (TTFT budget)', and the caption explicitly calls this an erratum. The label conflates the 2 s p95 TTFT ceiling with the 1.2 s TTFT design budget. The chapter's own text (§6.1.1, §6.3) distinguishes the 1.2 s design budget from the 2 s p95 SLO ceiling, and the caption acknowledges the label is wrong but leaves the wrong label in the figure. A reader who reads only the figure will take away the incorrect 2 s budget value.",
+  "fix_instruction": "Fix the figure art so the threshold line reads 'p95 TTFT SLO ceiling = 2 s' (not 'TTFT budget'), and remove the erratum note once the art is corrected. If the art cannot be regenerated, place the corrected label as a prominent in-figure callout rather than relying on a caption note.",
+  "confidence": "0.88"
+ },
+ {
+  "id": "R31-004",
+  "severity": "P3",
+  "page": 153,
+  "chapter": "6",
+  "evidence": "Page 153 (printed p. 129): Figure 6.1 caption: \"Figure-art note: the third printed entry in the workload box (concurrency) is an erratum in the figure art for the offered request rate λ; it is not a workload metric. Concurrency proper is derived on the serving side (in-flight = λ × W, Little's law), the same classification this figure gives queue depth.\"",
+  "issue": "The figure's workload box lists 'concurrency' as a workload metric, which the text and caption both say is wrong (concurrency is derived, not an input). The figure art carries a known erratum. This is the same class of defect as R31-003: an acknowledged figure error that remains visible in the figure and could mislead a reader who skims the figure.",
+  "fix_instruction": "Remove 'concurrency' from the workload box in the figure art and replace it with a workload-only quantity (e.g., 'token profile' already present, or 'request-rate λ'); remove the erratum note once fixed.",
+  "confidence": "0.85"
+ },
+ {
+  "id": "R31-005",
+  "severity": "P3",
+  "page": 69,
+  "chapter": "3",
+  "evidence": "Page 69 (printed p. 45), Table 3-1, row 'Active parameters per token': \"70B — restates the 70B input: all parameters are active for every token in a dense model, so no separate quantity is computed [canonical scenario][ASSUMPTION]\".",
+  "issue": "The row is labeled [canonical scenario][ASSUMPTION], but the value '70B' is not an assumption — it is a direct restatement of the 70B parameter input (which is itself an assumption on the 'Total parameters' row) combined with a definitional fact (dense models activate all parameters). The epistemic status should reflect that this is a definitional restatement derived from the input, not a separately chosen assumption. The current labeling implies the reader is being asked to accept '70B active' as a new scenario choice, which is misleading. Compare the 'Total parameters' row, which correctly carries [canonical scenario][ASSUMPTION] for the 70B input itself.",
+  "fix_instruction": "Relabel the 'Active parameters per token' row as [canonical scenario][DERIVED] (derived from the 70B total-parameter input plus the dense-model definition that all parameters are active), or keep [ASSUMPTION] only if the derivation note makes clear that it is not a second independent assumption.",
+  "confidence": "0.6"
+ },
+ {
+  "id": "R31-006",
+  "severity": "P3",
+  "page": 51,
+  "chapter": "3",
+  "evidence": "Page 51 (printed p. 51, first bullet under §3.6): \"For a dense 70B model, provision 140 GB of FP16 weight memory per host. For an MoE model with ~47B total and ~12.8B active, distinguish two numbers: the resident budget (the full expert set, ~47B × 2 bytes ≈ 94 GB, unless experts are offloaded/swapped) and the active per-token footprint (~12.8B × 2 bytes ≈ 25.6 GB read per token).\"",
+  "issue": "The text correctly distinguishes resident budget (~94 GB) from active per-token read (~25.6 GB), but the sentence 'For a dense 70B model, provision 140 GB of FP16 weight memory per host' uses 'per host' when the 140 GB is per model and must be sharded across the host's GPUs (17.5 GB per GPU on the canonical 8×H100 host, as the same chapter later states on p. 53). The 'per host' framing is technically true for an 8-GPU host but obscures that the 140 GB is not resident on any single GPU; on a smaller host (e.g., 2×H100) it would not fit. The parallel sentence for MoE says 'the resident budget' without the per-host qualifier, creating an asymmetry.",
+  "fix_instruction": "Change 'per host' to 'across the host's GPUs' (or 'as a model-wide resident set, sharded across the host') in the dense-model sentence, matching the MoE sentence's model-wide framing. Add the per-GPU shard size (140 GB ÷ number of GPUs) for clarity.",
+  "confidence": "0.55"
+ }
+]
