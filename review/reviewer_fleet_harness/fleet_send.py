@@ -35,12 +35,37 @@ prompts = json.load(open(os.path.join(OUTDIR, "prompts.json")))
 live = [l.strip() for l in open(os.path.join(OUTDIR, "live_models.txt")) if l.strip()]
 print("[r%d] whole-PDF review, %d live models, concurrency=3" % (ROUND, len(live)), flush=True)
 
+FINDING_KEYS = {"issue", "description", "problem", "finding", "defect", "claim"}
+TOOLCALL_KEYS = {"tool_use", "tool_call", "parameters", "function_call", "name"}
+
+
+def _is_finding(d):
+    """A row counts as a finding only if it describes a defect in words.
+
+    Guards against degenerate model output: some seats hallucinate an agentic
+    environment and emit a tool-call object ({"tool_use": "Bash", "parameters": ...})
+    instead of a review. Such a row is NOT a finding and must not enter the tally.
+    """
+    if not isinstance(d, dict):
+        return False
+    keys = {str(k).lower() for k in d}
+    if keys & TOOLCALL_KEYS and not (keys & FINDING_KEYS):
+        return False
+    return bool(keys & FINDING_KEYS)
+
+
+def _filter_findings(rows):
+    if not isinstance(rows, list):
+        return []
+    return [r for r in rows if _is_finding(r)]
+
+
 def parse_findings(text):
     s = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip()).strip()
     for cand in (s, "{"+s+"}"):
         try:
             r = json.loads(cand)
-            return r if isinstance(r, list) else (r.get("findings") or [])
+            return _filter_findings(r if isinstance(r, list) else (r.get("findings") or []))
         except: pass
     for oc, cc in [("[", "]"), ("{", "}")]:
         i = s.find(oc)
@@ -60,7 +85,7 @@ def parse_findings(text):
                 if depth==0:
                     try:
                         r = json.loads(s[i:j+1])
-                        return r if isinstance(r, list) else (r.get("findings") or [])
+                        return _filter_findings(r if isinstance(r, list) else (r.get("findings") or []))
                     except: break
     s2 = re.sub(r'\\(.)', lambda m: m.group(0) if m.group(1) in '"\\/bfnrtu' else m.group(1), s)
     for oc, cc in [("[", "]"), ("{", "}")]:
@@ -81,7 +106,7 @@ def parse_findings(text):
                 if depth==0:
                     try:
                         r = json.loads(s2[i:j+1])
-                        return r if isinstance(r, list) else (r.get("findings") or [])
+                        return _filter_findings(r if isinstance(r, list) else (r.get("findings") or []))
                     except: break
     return None
 

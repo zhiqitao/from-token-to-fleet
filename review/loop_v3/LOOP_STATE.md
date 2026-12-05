@@ -129,3 +129,58 @@ MiniMax-M3.1-Flash (new, joined r4). All im-eglb/qwen38, reasoning_effort=max.
   render/fig_ch3_corruption.py (Fig 3.1 had no in-repo source; lane A
   noise-prior near-uniform fix, vision-verified). NOT converged (259 > 0)
   -> round 8.
+
+## Fleet review loop (7-model panel) — CLOSED at round 39
+
+**Verdict: CONVERGED.** Round 39 returned 0 fixable findings with all six live seats
+having genuinely reviewed the whole book. Criterion: a round in which no finding is
+fixable. (MiMo was HTTP 503 for the entire final stretch and could not review.)
+
+### Findings per round (fleet track)
+23, 13, 26, 37, 24, 19, 18, 22, 22, 26, 23, 66, 15, 210, 18, 139, 74, 62, 93, 85,
+57, 4, 10, 9, 2, 66, 15, ..., 20, 17, 18, 14, **4 (R38), 0 (R39)**
+
+### Last six rounds (the convergence tail)
+| round | findings | fixed | skipped | precision | pages | size |
+|---|---|---|---|---|---|---|
+| 34 | 12 | 8 | 1 | 67% | 569 | 5.75 MB |
+| 35 | 17 | 12 | 4 | 71% | 569 | 5.75 MB |
+| 36 | 18 | 12 | 6 | 67% | 569 | 5.76 MB |
+| 37 | 14 | 8 | 6 | 57% | 569 | 5.76 MB |
+| 38 | 4 | 4 | 0 | 100% | 569 | 5.75 MB |
+| **39** | **0** | **0** | **0** | **—** | **569** | **5.75 MB** |
+
+### What the late rounds mostly caught
+Not prose or style, but **the book contradicting its own stated rules**:
+- Preface claimed sources were "accessed as of the build date"; the body recorded
+  access dates weeks later (violating the Preface's own edition rule).
+- A non-canonical 7B geometry carried `[canonical scenario]` (violating the Axis-1 tag set).
+- A quantity-free method paragraph carried `[DERIVED]` (no arithmetic to derive).
+- `0.989 PFLOPS` was `[1P][FACT]` in three places though it is 1,979 ÷ 2 arithmetic.
+- One table used two different 730-hour terminologies in adjacent rows.
+
+### Prose-growth control
+Fix authors initially padded. Measured net word change per round:
+R34 +200, R35 +442, R36 −11, R37 −15, R38 +1.
+An explicit per-file word budget in the fix prompts (same length or shorter unless
+adding a new number/label; never restate an existing caveat) reversed the trend.
+
+### Harness defects found and fixed during the loop
+- `fleet_send.py` / `run_round.py` `parse_findings()` accepted ANY JSON array, so a
+  seat that hallucinated a tool call (`{"tool_use": "Bash", ...}`) was counted as filing
+  a finding. Added `_is_finding()`: rows must carry `issue`/`description`/... and must
+  not be tool-call objects.
+- Health probe attached the 7.5 MB PDF with `max_tokens=1500`; reasoning models burned
+  the budget and returned empty content, falsely marking six seats EMPTY. Probe is now
+  text-only (`"Reply with exactly: PONG"`, 4000 tokens).
+- Per-model precision was repeatedly miscalculated because fixers echo the reviewer's
+  own ids (`R34-01`, `F-002`) rather than the round-local `_tid`. Now joined positionally
+  inside each batch by `gate_round.py`.
+- `retry_seat.py` exists so a degenerate seat can be re-asked without rerunning the round.
+
+### Size
+9.88 MB (R24) → 6.69 MB (R26, after fixing the `if "$VENV_PY"` typo that had silently
+skipped `pack_objstm`) → 5.75 MB (R39). Fonts are only 0.44 MB; the remaining bulk is
+3.87 MB of page content streams (69%). `mutool clean -z` makes it *larger* (9.94 MB)
+because it unpacks object streams. 5.75 MB is close to the floor for 569 tagged pages.
+

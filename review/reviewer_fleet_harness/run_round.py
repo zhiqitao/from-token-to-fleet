@@ -29,12 +29,35 @@ KEY = load_key()
 dataurl = open(os.path.join(OUT, "dataurl.txt")).read()
 prompts = json.load(open(os.path.join(OUT, "prompts.json")))
 
+FINDING_KEYS = {"issue", "description", "problem", "finding", "defect", "claim"}
+TOOLCALL_KEYS = {"tool_use", "tool_call", "parameters", "function_call"}
+
+
+def _is_finding(d):
+    """True only for rows that describe a defect in words.
+
+    Guards against degenerate seat output: some models hallucinate an agentic
+    environment and emit a tool-call object ({"tool_use": "Bash", ...}) instead of
+    a review. Such a row must never be counted as a finding.
+    """
+    if not isinstance(d, dict):
+        return False
+    keys = {str(k).lower() for k in d}
+    if keys & TOOLCALL_KEYS and not (keys & FINDING_KEYS):
+        return False
+    return bool(keys & FINDING_KEYS)
+
+
+def _filter_findings(rows):
+    return [r for r in rows if _is_finding(r)] if isinstance(rows, list) else []
+
+
 def parse_findings(text):
     s = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip()).strip()
     for cand in (s, "{"+s+"}"):
         try:
             r = json.loads(cand)
-            return r if isinstance(r, list) else (r.get("findings") or [])
+            return _filter_findings(r if isinstance(r, list) else (r.get("findings") or []))
         except: pass
     for oc, cc in [("[", "]"), ("{", "}")]:
         i = s.find(oc)
@@ -54,7 +77,7 @@ def parse_findings(text):
                 if depth==0:
                     try:
                         r = json.loads(s[i:j+1])
-                        return r if isinstance(r, list) else (r.get("findings") or [])
+                        return _filter_findings(r if isinstance(r, list) else (r.get("findings") or []))
                     except: break
         objs=[]; k=s.find("{")
         while k>=0:
