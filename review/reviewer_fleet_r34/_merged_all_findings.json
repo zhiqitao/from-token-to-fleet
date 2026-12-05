@@ -1,0 +1,134 @@
+[
+ {
+  "model": "MiniMax-M3.1-Flash",
+  "id": "F1",
+  "severity": "P2",
+  "page": "PDF p. 155 (book p. 131); contradicted at PDF p. 165 (book p. 141), PDF p. 125 (book p. 101)",
+  "chapter": "Ch. 6 — Measuring What Matters: From Telemetry to Architecture Decisions (also Ch. 4 §4.6)",
+  "evidence": "PDF p. 155: \"Suppose a flash crowd (the ~40 rps peak) causes prefill requests to queue on a fleet provisioned at the full-utilization compute screen (~19 hosts under Ch 8 §3 case (i), ~22 under case (ii)) ... so p95 TTFT drifts to ~2.5 s [canonical scenario][DERIVED] ... (Fleet scope: this 1–2-jobs-ahead illustration is the fleet-sized case. On a single 8×H100 host at the same 40 rps peak, prefill demand is ~18.6× that host's sustained capacity ... so the queue is unbounded and p95 TTFT grows until admission control intervenes; the 2.5 s figure does not describe that case.)\"  ||  PDF p. 165 (§6.8): \"The analytical capacity floor is H = 21, which is the max of the named screens, not the prefill compute screen alone: case (i's) prefill screen needs ⌈18.6⌉ = 19 hosts, but the KV-residency / Little's-Law screen needs ⌈344/17⌉ = 21 hosts at the peak and therefore binds\"  ||  PDF p. 125 (Ch. 4 §4.6): \"the KV-residency screen (86 in-flight ÷ 17 slots = 5.06) is the binding bound and raises this to ~6 hosts\"",
+  "issue": "§6.3.1 builds its fleet-sized p95-TTFT figure (~2.5 s) on a peak fleet taken from the prefill-compute screen alone (19 hosts, case (i)), but the same chapter's mini-case (§6.8), Ch. 4 §4.6 and Ch. 17 all state that at the 40 rps peak the binding screen is KV residency, giving 21 hosts, not 19. The 19-host fleet therefore holds only 19 × 17 = 323 resident KV slots against the ~344 in-flight requests implied by λ·Wexec = 40 × 8.6 s, so it cannot admit the peak concurrency at all; admission/KV backpressure, not the '1–2 jobs ahead' prefill queue, becomes the binding mechanism — the same failure the parenthetical already attributes to the single-host case. The 2.5 s figure consequently does not describe the case (i) fleet either, and the section presents 19 hosts as 'the fleet-sized case' for the same 40 rps peak that §6.8 sizes at 21 hosts (32 provisioned under policy). Two different peak fleets are therefore quoted for one scenario across the chapter, and the derivation label [canonical scenario][DERIVED] is attached to a value that does not hold on the stated fleet.",
+  "fix_instruction": "In §6.3.1, size the flash-crowd illustration from the binding screen rather than the compute screen: either use the 21-host KV-residency floor (or the 32-provisioned policy fleet) with an explicit note that the prefill screen alone is not the floor (cross-referencing §6.8), or retain the 19-host case (i) fleet and state that it is KV-limited (323 slots < 344 in-flight) so the p95 is driven by admission backpressure rather than by prefill queueing — the same conclusion the single-host parenthetical already draws. Restate the '2.5 s' derivation so its fleet and its binding constraint are named in the same sentence.",
+  "confidence": "high"
+ },
+ {
+  "model": "MiniMax-M3.1-Flash",
+  "id": "F2",
+  "severity": "P3",
+  "page": "PDF p. 118 (book p. 94) vs PDF p. 121 (book p. 97); also PDF p. 94 (book p. 70, Table 4-1)",
+  "chapter": "Ch. 4 — The Anatomy of an AI Workload (§4.3 Economic Constraints)",
+  "evidence": "PDF p. 118: \"so ~92,000 / 0.0333 ≈ ~2.76 million input tokens per $1 of fleet spend and ~3,000 / 0.0333 ≈ ~90,100 output tokens per $1 (one rounding convention for both figures, stated once: 92,000 ÷ 0.0333 = 2,762,762 → ~2.76M and 3,000 ÷ 0.0333 = 90,090 → ~90,100 — both at three significant figures, so the pair is quoted at one precision throughout)\"  ||  PDF p. 121 (cost-basis table): \"~$0.362 / 1M input tokens (i.e. ~2.76M input tokens per $1 of fleet spend), ~$11.11 / 1M output tokens (~90,000 output per $1). Both are denominator-specific normalizations of the SAME whole-fleet ~$120/hour spend\"  ||  PDF p. 94 (Table 4-1, economic row): \"giving ~2.76M input and ~90.1K output tokens per $1 of fleet spend (active-hours basis)\"",
+  "issue": "The chapter states an explicit rounding convention for the tokens-per-dollar pair ('quoted at one precision throughout', three significant figures) and then violates it two paragraphs later: the same quantity — output tokens per $1 of fleet spend on the 6-host active-hours basis — is printed as '~90,100' in the prose and Table 4-1, and as '~90,000' in the cost-basis table on the facing computation. The two arise from slightly different denominators (0.0333 truncated vs 120/3,600 = 0.0333…), so a reader comparing the two tables sees the same fleet spend and the same offered rate yielding two different per-dollar output rates, with no note that they are the same quantity. The 'one precision throughout' claim is the stated defence against exactly this drift, so the exception should be either removed or labelled.",
+  "fix_instruction": "Either print the output-tokens-per-$1 figure at one precision everywhere (recompute the ~$11.11/1M cell from the same 0.0333 denominator, or state in the cost-basis table that ~$11.11/1M and ~90,000/$ are derived from 120/(3,000×3,600) and are therefore a distinct denominator normalisation), or soften the 'one rounding convention ... quoted at one precision throughout' sentence to name the single exception. Add a parenthetical on the ~90,000 cell pointing at the ~90,100 value so the pair is not read as two different fleet spend rates.",
+  "confidence": "medium"
+ },
+ {
+  "model": "MiniMax-M3.1-Flash",
+  "id": "F3",
+  "severity": "P3",
+  "page": "PDF p. 54 (book p. 30) vs PDF p. 113 (book p. 89)",
+  "chapter": "Ch. 2 — What Actually Happens During Inference (§2.3) vs Ch. 4 — The Anatomy of an AI Workload (§4.3)",
+  "evidence": "PDF p. 54: \"The symbol is Mweights, not W: throughout the book W is reserved for mean time in system in Little's law, written Lexec = λWexec (Ch 4). ... The bare letter L in this chapter is the token count in the FLOP formulas (2NL), never the in-flight request count — Ch 4 writes that count Lexec, so the two bindings stay apart.\"  ||  PDF p. 113: \"3. Arrival rate — a declared traffic assumption, NOT a Little's-law derivation from the active-user population: Little's Law, L = λW, relates the average number of requests in the defined system L, the arrival rate λ, and the mean time in system W.\"  ||  PDF p. 99 (Canonical Workload box): \"Execution occupancy ~86 requests at 10 rps; ~344 at 40 rps — [canonical scenario][DERIVED] via Little's Law Lexec = λ × Wexec\"",
+  "issue": "Ch. 2 explicitly disambiguates the symbol L and asserts that Ch. 4 writes the in-flight request count as 'Lexec' so that 'the two bindings stay apart'. That assertion is inaccurate: Ch. 4 §3's canonical Little's-law statement writes it as L ('Little's Law, L = λW, relates the average number of requests in the defined system L'), and Ch. 4 uses L (request count) and Lexec (occupancy) interchangeably for the same quantity — while Ch. 2 and the compute chapter use L as the token count in 2NL. The result is the exact collision the sentence claims to prevent: L denotes token count in Ch. 2/8/22 and in-flight request count in Ch. 4, and a reader moving between the workload and compute chapters must re-learn the symbol each time. The disambiguation intent is sound; the description of the other chapter's notation is what is wrong.",
+  "fix_instruction": "Correct the cross-chapter statement in Ch. 2 §2.3 to reflect Ch. 4's actual notation: state that L denotes the in-flight request count in Ch. 4's Little's-law usage (L = λW) and the token count in Ch. 2/8's FLOP formulas (2NL), and that Ch. 4's occupancy rows use the subscripted form Lexec for the same quantity. Then make Ch. 4 §3 step 3 use the subscripted form consistently (Lexec = λ × Wexec) so the two chapters no longer assign L to different quantities, and update the Canonical Workload box's operating-point table header ('In-flight requests (λ·W, W≈8.6 s)') to name Lexec explicitly.",
+  "confidence": "medium"
+ },
+ {
+  "model": "GLM-5.3-Flash",
+  "id": "R34-001",
+  "severity": "P3",
+  "page": "32",
+  "chapter": "Ch. 1 (It All Starts With the First Token), §1.1.5, KV-cache worked arithmetic",
+  "evidence": "PDF p.32/569 (book folio 8): \"the 8-bit variant is not ~13.4 GB, because that is the overhead-inclusive estimate — 12.06 GB × 1.11 ≈ 13.39 GB, from adding an assumed ~11% block/metadata overhead to the raw tensor bytes (the ~11% is [ILLUSTRATIVE][ASSUMPTION]; the 13.39 GB is [ILLUSTRATIVE][DERIVED])\"",
+  "issue": "Self-undermining numeric negation. The sentence asserts the 8-bit variant \"is not ~13.4 GB\" and, within the same sentence, computes \"≈ 13.39 GB\" — which is the same value at the displayed precision (13.39 rounds to 13.4). The intended denial is about the accounting basis (quote the raw-tensor floor of ~12.06 GB, not the overhead-inclusive estimate), but as written the text denies a figure it simultaneously affirms; a reader re-deriving 12.06 × 1.11 = 13.39 cannot tell whether 13.4/13.39 is wrong or merely not-to-be-quoted.",
+  "fix_instruction": "Rephrase to separate basis from digits, e.g.: \"The sizing figure is the ~12.06 GB raw-tensor floor, not the ~13.39 GB overhead-inclusive estimate (12.06 GB × 1.11 with an assumed ~11% block/metadata overhead); size against the floor, then add measured overhead from a deployment benchmark.\"",
+  "confidence": 0.75
+ },
+ {
+  "model": "GLM-5.3-Flash",
+  "id": "R34-002",
+  "severity": "P3",
+  "page": "120",
+  "chapter": "Ch. 4 (The Anatomy of an AI Workload), §4.3 cost-basis table vs §4.3 economics bullet (cross-page consistency)",
+  "evidence": "PDF p.118/569 (folio 94): \"3,000 ÷ 0.0333 = 90,090 → ~90,100 — both at three significant figures, so the pair is quoted at one precision throughout\"; PDF p.120/569 (folio 96, cost-basis table): \"~$11.11 / 1M output tokens (~90,000 output per $1)\"",
+  "issue": "The same derived quantity — output tokens per $1 of fleet spend (~90,090) — is printed as \"~90,100\" on folio 94 under an explicitly locked rounding convention (\"both at three significant figures, so the pair is quoted at one precision throughout\"), then as \"~90,000\" in the cost-basis reconciliation table three pages later (derived via the rounded reciprocal 1M ÷ $11.11 = 90,009). A 0.1% presentation drift that violates the chapter's own one-precision rule for the 2.76M/90.1K pair; the paired input figure (\"~2.76M\") is kept consistent in both places, making the output-figure drift visible.",
+  "fix_instruction": "In the cost-basis table cell on folio 96, print \"~90,100 output per $1\" to match the locked three-significant-figure convention (or, if the rougher reciprocal gloss is retained, restate the convention so both occurrences are explicitly 2-s.f.: \"~90,000\" everywhere).",
+  "confidence": 0.8
+ },
+ {
+  "model": "Qwen3.8-Flash-Next",
+  "id": "R34-01",
+  "severity": "P2",
+  "page": 155,
+  "chapter": "7",
+  "evidence": "On the vendor-binary reading is 81,559 MiB ≈ 85.5×10^9 B per part ... the per-rank test still fails (70 + 12.05 (per-rank FP16 KV, 24.1 ÷ 2) + ~32 GB reserve ... = 114.05 GB > 85.5 GB)",
+  "issue": "The text states `per-rank FP16 KV, 24.1 ÷ 2`, but uses `12.05` in the equation (`70 + 12.05`). While `24.1 / 2` mathematically yields `12.05`, using half of the rounded aggregate figure as a stand-in for the per-rank share mislabels the underlying arithmetic basis used elsewhere in the book (where unrounded exact figures are strictly required to derive totals like `164.1`).",
+  "fix_instruction": "Change `per-rank FP16 KV, 24.1 ÷ 2` to `per-rank FP16 KV, byte-accurate 24.117 ÷ 2 = 12.058 → 12.05` or add a footnote explaining that this specific check allows rounding from the decimal-printed base.",
+  "confidence": 0.7
+ },
+ {
+  "model": "Qwen3.8-Flash-Next",
+  "id": "R34-02",
+  "severity": "P2",
+  "page": 172,
+  "chapter": "7",
+  "evidence": "Table 7-1 metric `bytes per parameter (FP16)` derivation `FP16 = 2 bytes/param [2°][FACT] (IEEE 754-2019 binary16 fixes the width at 16 bits...)`",
+  "issue": "A definitional constant based on an ISO standard should be tagged `[1P][FACT]` if referencing the IEEE standard directly (as most first-party hardware spec sheets and standards documents do). Using `[2°]` implies it's an indirect fact taken from a textbook, which weakens the source citation unnecessarily.",
+  "fix_instruction": "Update provenance tag from `[2°][FACT]` to `[1P][FACT]` citing IEEE 754-2019 standard, to maintain consistency with how other normative hardware definitions are sourced in Chapter 2.",
+  "confidence": 0.7
+ },
+ {
+  "model": "Muse-Spark-Open",
+  "id": "FTF-001",
+  "severity": "P2",
+  "page": 110,
+  "chapter": "4",
+  "evidence": "H100 BF16 peak (dense, no sparsity) ~0.989 PFLOPS [1P][FACT] NVIDIA H100 SXM5 datasheet (1,979 TFLOPS with sparsity ÷ 2)",
+  "issue": "Derived value mislabeled on epistemic axis. The 0.989 PFLOPS figure is arithmetic (1,979 ÷ 2) on a vendor peak, not a direct vendor statement. Per the book's own rule stated in Preface/§4 Note 1 - 'Arithmetic belongs on the epistemic-status axis, not the provenance axis: a worked example computed from a model card is [1P][DERIVED], never [2°]' - such computed values must be [1P][DERIVED]. Labeling as [FACT] contradicts the rule and is inconsistent with other derived rows in Table 4-2/Table 2-2.",
+  "fix_instruction": "Change label to [1P][DERIVED] and keep provenance note as 'NVIDIA H100 SXM5 datasheet 1,979 TFLOPS with sparsity; dense rate derived ÷2'. Audit other peak rows (H200, B200, MI300X) for same FACT vs DERIVED error.",
+  "confidence": 0.94
+ },
+ {
+  "model": "Muse-Spark-Open",
+  "id": "FTF-002",
+  "severity": "P1",
+  "page": 108,
+  "chapter": "4",
+  "evidence": "Execution occupancy ~86 / ~344 requests (at Wexec ≈ 8.6 s, where Wexec = 1.08 s prefill + 7.5 s decode = 8.58 s, shown as 8.6 s throughout the book; upper bound — Wexec contains the 1.08 s two-term prefill cap, so B_other is not deducted) [canonical scenario][DERIVED] Little’s Law L = λ × Wexec; a separate occupancy from the active-user population",
+  "issue": "Arithmetic does not recompute from stated inputs. Wexec = 8.58 s exactly, so λ=40 gives L=40×8.58=343.2 not 344. Reported 344 is a ceiling/rounding up but presented as exact Little's Law result. The 0.8-request delta propagates to host-count ceilings (344/17=20.24→21 vs 343.2/17=20.18→21 same ceiling here but 1-slot difference in other contexts) and to the 8.58 vs 8.6 rounding note.",
+  "fix_instruction": "Report as ~86 / ~343 (343.2 exact, 344 ceiled) or write as ⌈λ·Wexec⌉ =86/344 with footnote stating ceiling. Update Table 4-2, Canonical Workload box, and Ch 17 host math to note rounding direction explicitly.",
+  "confidence": 0.88
+ },
+ {
+  "model": "Muse-Spark-Open",
+  "id": "FTF-003",
+  "severity": "P2",
+  "page": 117,
+  "chapter": "5",
+  "evidence": "[ILLUSTRATIVE][ASSUMPTION]: a low-batch (single-stream) decode rate of ~50 tokens/s on 8×H100 with a 70B FP16 model and 9.2K context for 300‑token outputs.",
+  "issue": "Illustrative assumption reused as DERIVED basis for tokens-per-dollar without required Axis-3 measurement-status tag. Per Preface, ANALYTICAL bounds must carry Axis-3 tag (ANALYTICAL/SCENARIO-DERIVED/MODELED/MEASURED). The 9,000 tokens per dollar and 285,000/242,000 rows are labeled only [ILLUSTRATIVE][DERIVED] despite being analytical bounds, not measurements. The 50 tok/s also conflicts with the book's own single-GPU weight-read floor (~5.2 ms/token → ~192 tok/s theoretical) with no reconciliation.",
+  "fix_instruction": "Retag per-dollar rows as [ILLUSTRATIVE][DERIVED][ANALYTICAL] with footnote 'planning illustration, not measured goodput; requires Ch 14 benchmark'. Add reconciliation note contrasting 50 tok/s illustrative point with 5.2 ms weight-read floor and TP-collective/kernel overhead.",
+  "confidence": 0.82
+ },
+ {
+  "model": "Muse-Spark-Open",
+  "id": "FTF-004",
+  "severity": "P3",
+  "page": 98,
+  "chapter": "4",
+  "evidence": "We deliberately keep TWO named values, and the distinction matters: a planning round number of ~10 s (retrieval ~120 ms + prefill budget cap ~1.08 s + decode ~7.5 s ≈ 8.7 s, plus ~15% planning headroom to ~10 s — an author-chosen planning figure, not a measurement) versus the derived model-execution service time of ~8.6 s (prefill 1.08 s + decode 7.5 s, without the retrieval/plumbing term) that the later fleet chapters use in Little’s-law sizing.",
+  "issue": "Reuses the same symbol W/Wexec for two different quantities (W_plan≈10 s planning headline vs Wexec≈8.58 s execution window) in the same walk-through without distinct notation. Violates ASD-STE100 clarity rule and the book's own warning not to reuse quantities with two meanings; reader can conflate planning headline with Little's-law W and compute 100/400 occupancies incorrectly.",
+  "fix_instruction": "Introduce distinct symbols W_plan ≈10 s and Wexec ≈8.58 s (1.08+7.5) and use consistently in Arithmetic Walk-Through, Table 4-2, Canonical Workload box, and all L=λW equations. Add subscript to the ~10 s headline.",
+  "confidence": 0.78
+ },
+ {
+  "model": "Muse-Spark-Open",
+  "id": "FTF-005",
+  "severity": "P3",
+  "page": 154,
+  "chapter": "7",
+  "evidence": "Grouped-Query Attention (GQA) many query heads  →  few shared K/V heads K/V K/V K/V ⋯ ⋯ query heads shared K/V heads 8 q : 1 KV per group (8 total; 3 shown)",
+  "issue": "Figure vs caption mismatch. Caption and surrounding text claim 8 query heads share 1 K/V head and 8 groups total, but schematic glyphs show only 3 query heads per group and 3 groups drawn, understating the 8:1 fan-in. Element-count text (8 K/V heads per layer (2,048 K/V elements per token per layer) instead of 64 (16,384 elements per layer)) is correct but not visually represented, leaving figure open to misreading of the head-ratio dial.",
+  "fix_instruction": "Amend caption to 'schematic, not to scale: 3 of 8 groups shown; each group represents 8 query heads sharing 1 K/V head' or redraw with 8 query glyphs per KV head. Keep load-bearing n_q:n_kv=8:1 label in legend.",
+  "confidence": 0.74
+ }
+]

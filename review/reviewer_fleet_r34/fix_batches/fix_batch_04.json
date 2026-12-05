@@ -1,0 +1,18 @@
+{
+ "target": "design/manuscript/chapter-06/chapter-06.md",
+ "findings": [
+  {
+   "model": "MiniMax-M3.1-Flash",
+   "id": "F1",
+   "severity": "P2",
+   "page": "PDF p. 155 (book p. 131); contradicted at PDF p. 165 (book p. 141), PDF p. 125 (book p. 101)",
+   "chapter": "Ch. 6 — Measuring What Matters: From Telemetry to Architecture Decisions (also Ch. 4 §4.6)",
+   "evidence": "PDF p. 155: \"Suppose a flash crowd (the ~40 rps peak) causes prefill requests to queue on a fleet provisioned at the full-utilization compute screen (~19 hosts under Ch 8 §3 case (i), ~22 under case (ii)) ... so p95 TTFT drifts to ~2.5 s [canonical scenario][DERIVED] ... (Fleet scope: this 1–2-jobs-ahead illustration is the fleet-sized case. On a single 8×H100 host at the same 40 rps peak, prefill demand is ~18.6× that host's sustained capacity ... so the queue is unbounded and p95 TTFT grows until admission control intervenes; the 2.5 s figure does not describe that case.)\"  ||  PDF p. 165 (§6.8): \"The analytical capacity floor is H = 21, which is the max of the named screens, not the prefill compute screen alone: case (i's) prefill screen needs ⌈18.6⌉ = 19 hosts, but the KV-residency / Little's-Law screen needs ⌈344/17⌉ = 21 hosts at the peak and therefore binds\"  ||  PDF p. 125 (Ch. 4 §4.6): \"the KV-residency screen (86 in-flight ÷ 17 slots = 5.06) is the binding bound and raises this to ~6 hosts\"",
+   "issue": "§6.3.1 builds its fleet-sized p95-TTFT figure (~2.5 s) on a peak fleet taken from the prefill-compute screen alone (19 hosts, case (i)), but the same chapter's mini-case (§6.8), Ch. 4 §4.6 and Ch. 17 all state that at the 40 rps peak the binding screen is KV residency, giving 21 hosts, not 19. The 19-host fleet therefore holds only 19 × 17 = 323 resident KV slots against the ~344 in-flight requests implied by λ·Wexec = 40 × 8.6 s, so it cannot admit the peak concurrency at all; admission/KV backpressure, not the '1–2 jobs ahead' prefill queue, becomes the binding mechanism — the same failure the parenthetical already attributes to the single-host case. The 2.5 s figure consequently does not describe the case (i) fleet either, and the section presents 19 hosts as 'the fleet-sized case' for the same 40 rps peak that §6.8 sizes at 21 hosts (32 provisioned under policy). Two different peak fleets are therefore quoted for one scenario across the chapter, and the derivation label [canonical scenario][DERIVED] is attached to a value that does not hold on the stated fleet.",
+   "fix_instruction": "In §6.3.1, size the flash-crowd illustration from the binding screen rather than the compute screen: either use the 21-host KV-residency floor (or the 32-provisioned policy fleet) with an explicit note that the prefill screen alone is not the floor (cross-referencing §6.8), or retain the 19-host case (i) fleet and state that it is KV-limited (323 slots < 344 in-flight) so the p95 is driven by admission backpressure rather than by prefill queueing — the same conclusion the single-host parenthetical already draws. Restate the '2.5 s' derivation so its fleet and its binding constraint are named in the same sentence.",
+   "confidence": "high",
+   "_tid": "R34-001"
+  }
+ ],
+ "count": 1
+}
