@@ -44,7 +44,7 @@ We anchor all arithmetic in the canonical scenario (Ch 4, Table 4-2): a **canoni
 |---|---|---|
 | layers | 80 | canonical 70B full-MHA teaching model [canonical scenario][ASSUMPTION] |
 | hidden_dim | 8192 | canonical 70B full-MHA teaching model [canonical scenario][ASSUMPTION] |
-| bytes per parameter (FP16) | 2 | FP16 = 2 bytes/param [1P][FACT] (IEEE 754 binary16) |
+| bytes per parameter (FP16) | 2 | FP16 = 2 bytes/param [2°][FACT] (IEEE 754-2019 binary16 fixes the width at 16 bits — a standards-body normative definition, not a model-vendor spec) |
 | KV cache per token per layer | 2 × hidden_dim × bytes | one key + one value per layer |
 | KV cache per token (FP16) | 2 ×80 ×8192 ×2 B ≈ 2.62 MB | = 2,560 KiB = 2.5 MiB; 2.62144 MB exact, approx 2.62 MB displayed |
 | KV cache per token (FP8, raw byte-halving) | 2 ×80 ×8192 ×1 B ≈ 1.31 MB | = 1,310,720 B = 1.25 MiB; exactly 50% of the 16-bit (FP16/BF16) baseline; 8-bit here means FP8 (one byte per K/V element), not a block-scaled INT8 scale-offset layout; any block-layout/scale-offset metadata overhead is NOT vendor-measured (see §7.4); reconciles with Ch 1 |
