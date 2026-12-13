@@ -130,11 +130,21 @@ MiniMax-M3.1-Flash (new, joined r4). All im-eglb/qwen38, reasoning_effort=max.
   noise-prior near-uniform fix, vision-verified). NOT converged (259 > 0)
   -> round 8.
 
-## Fleet review loop (7-model panel) — CLOSED at round 39
+## Fleet review loop (7-model panel) — CLOSED at round 39; re-run R40 also CONVERGED
 
 **Verdict: CONVERGED.** Round 39 returned 0 fixable findings with all six live seats
 having genuinely reviewed the whole book. Criterion: a round in which no finding is
 fixable. (MiMo was HTTP 503 for the entire final stretch and could not review.)
+
+**R40 (user-directed confirmation run, 2026-12-12): 0 findings, 6/6 live seats genuinely
+reviewed** — MiMo now live (recovered from 0B content via retry_seat.py, genuine [] after
+367s), MiniMax repeated its R39 degeneration one round later as reasoning-starvation (0B
+content / 0B reasoning, retried → genuine [] after 108KB reasoning / 1529s), HY4 met the
+>=3-empty RIGOR NOTE by listing inspected pages 109/126/161 before []. Muse excluded
+(hard transport failure: HTTP 200, stream never closes). No fix wave, no rebuild; canonical
+PDF unchanged (e8f167f8…, 569 pp, 5.75 MB). Word delta 0; cumulative fixes ~774.
+Archive: `review/reviewer_fleet_r40/` (CONVERGENCE.json, briefs.json, miss_matrix.json,
+ROUND40.md, per-seat raw/findings, _merged_all_findings.json, _seat_report.json).
 
 ### Findings per round (fleet track)
 23, 13, 26, 37, 24, 19, 18, 22, 22, 26, 23, 66, 15, 210, 18, 139, 74, 62, 93, 85,
