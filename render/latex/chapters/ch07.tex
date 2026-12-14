@@ -439,6 +439,44 @@ the cache shrinks by exactly the 8:1 head ratio. Head count is the real
 dial: substitute the model's KV-head count into
 \texttt{2\ ×\ layers\ ×\ KV\_heads\ ×\ head\_dim\ ×\ bytes}.
 
+\textbf{Reference B sensitivity panel (GQA-8) --- one controlled
+substitution.} Holding this chapter's geometry (80 layers, head\_dim
+128, FP16) and the \textasciitilde436 GB KV budget fixed, and changing
+only the KV-head count (64 → 8 → 1), moves the residency screen by the
+head ratio:
+
+\nopagebreak[4]
+\begin{longtable}[]{@{}lrrr@{}}
+\toprule\noalign{}
+Quantity & MHA-64 (Ref A) & GQA-8 (Ref B) & MQA-1 (opt) \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+KV/token (bytes) & 2,621,440 & 327,680 & 40,960 \\
+\noalign{\label{tab:7.4}}
+KV/token (MB) & 2.62144 & 0.32768 & 0.04096 \\
+Final reserved KV (9,500 tok, GB) & 24.90368 & 3.11296 & 0.38912 \\
+Full-context slots (436 GB) & 17 & 140 & 1,120 \\
+Peak KV screen (344 req) & 21 & 3 & 1 \\
+Policy total (u=.70,ρ=.95,+1) & 32 & 5 & 2 \\
+\end{longtable}
+
+The transition is the point of the panel: under Ref B the KV screen
+stops binding at the 344-request peak (3 hosts against Ref A's 21), so
+the bottleneck moves to prefill compute --- the Ch 8 FLOP screen --- and
+KV sizing no longer sets fleet size. The decode read at the same batch =
+17 shows the same shift in bandwidth: a step re-reads the 140 GB of
+weights plus 17 resident sequences' KV --- 140 + 423.36 ≈ 563 GB under
+Ref A against 140 + 52.92 ≈ 193 GB under Ref B --- so at the host's 8 ×
+3.35 ≈ 26.8 TB/s the step floor falls from 21.02 ms to 7.20 ms: a
+bandwidth-only lower bound on the step time, not an achievable TPOT.
+\textbf{Ref A (MHA-64) is the canonical baseline everywhere in this
+book; Ref B is a sensitivity only, no GQA constant enters the canonical
+tables, and a GQA-8 KV-head count read off a model card (Ch 5 §5.3) does
+not by itself qualify a checkpoint or a deployment.}
+\mbox{{[}ILLUSTRATIVE{]}}\hspace{0pt}\mbox{{[}DERIVED{]}}
+
 \subsection{A smaller-model counterexample: fit is a gate, not a
 prediction}\label{a-smaller-model-counterexample-fit-is-a-gate-not-a-prediction}
 
@@ -769,7 +807,7 @@ Architectural question
 \endlastfoot
 Target tensors & Weights, activations and KV cache each need an explicit
 precision policy. \\
-\noalign{\label{tab:7.4}}
+\noalign{\label{tab:7.5}}
 Error-control procedure & What calibration, optimization, fine-tuning or
 distillation selected the values? \\
 Numerical scheme & What are the value encoding, scale encoding, group
@@ -916,7 +954,7 @@ What remains to establish
 \endlastfoot
 AWQ / GPTQ & Error control for post-training weight quantization &
 Encoding, groups, scales, packing, exceptions and selected kernel \\
-\noalign{\label{tab:7.5}}
+\noalign{\label{tab:7.6}}
 GGUF & Container metadata and typed tensor payloads & Each tensor
 encoding and the loader/backend's actual coverage \\
 GGML K / IQ & Specific block encodings and decoding rules & Tensor mix,
@@ -977,12 +1015,13 @@ geometry differs from this chapter's 80-layer / 8192-hidden full-MHA
 reference geometry, recompute the constant factor from the general form
 (2 × layers × n\_KV-heads × head\_dim × bytes) --- a real LLaMA-3 70B is
 GQA-8 (8 KV heads of head\_dim 128) at \textasciitilde0.33 MB/token, not
-2.62, while LLaMA-2 70B keeps 64 KV heads and does carry the
-\textasciitilde2.62 MB/token full-MHA figure (see the sensitivity note)
---- a model with 64 layers and 8192 dim will have \textasciitilde2.1
-MB/token at FP16 (2 × 64 × 8192 × 2 B = 2,097,152 B), while a model with
-100 layers and 12288 dim will have \textasciitilde4.9 MB/token (2 × 100
-× 12288 × 2 B = 4,915,200 B).
+2.62; LLaMA-2 70B is also a GQA-8 checkpoint (8 KV heads, 64 query
+heads), so \textasciitilde0.33 MB/token there too, not 2.62 (Ch 5 §5.3).
+The 2.62 full-MHA bound is this chapter's teaching geometry, not a named
+checkpoint (see the sensitivity note). A model with 64 layers and 8192
+dim will have \textasciitilde2.1 MB/token at FP16 (2 × 64 × 8192 × 2 B =
+2,097,152 B), while a model with 100 layers and 12288 dim will have
+\textasciitilde4.9 MB/token (2 × 100 × 12288 × 2 B = 4,915,200 B).
 
 \begin{enumerate}
 \def\labelenumi{\arabic{enumi}.}

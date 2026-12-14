@@ -159,7 +159,8 @@ architect must choose an embedding model --- specifically, its embedding
 dimension and parameter count --- against the retrieval quality the
 workload demands.
 
-Three realistic options, each with documented properties:
+Three baseline options with documented properties, plus two
+current-generation candidates we have \textbf{not} benchmarked locally:
 
 \textbf{\hyperref[tab:5.1]{Table 5-1}} --- Embedding-model options for the retrieval leg
 
@@ -194,6 +195,12 @@ all‑mpnet‑base‑v2 & 768 & \textasciitilde110M & \textasciitilde14 GFLOPs
 bge‑large‑en & 1024 & \textasciitilde335M & \textasciitilde43 GFLOPs &
 English dense‑retrieval model (contrastive‑trained, long‑document
 retrieval benchmarks) \\
+Qwen3‑Embedding‑0.6B & 1024 (MRL: truncatable 32--1024) &
+\textasciitilde0.6B & \textasciitilde77 GFLOPs & Multilingual,
+instruction‑aware, 32K context --- \textbf{not benchmarked locally} \\
+Qwen3‑Embedding‑4B & 2560 (MRL: truncatable 32--2560) &
+\textasciitilde4B & \textasciitilde512 GFLOPs & Higher‑capacity
+multilingual retrieval --- \textbf{not benchmarked locally} \\
 \end{longtable}
 
 \emph{Provenance: parameter counts and dimensions are model-card values
@@ -214,7 +221,32 @@ against \textasciitilde23M − 30,522 × 384 ≈ 11.3M for MiniLM, 86.6 ÷
 11.3 ≈ 7.7). Because the proxy inflates MiniLM's compute more than
 mpnet's, it compresses the ratio: the proxy ratio (4.8×) understates the
 body-only compute ratio (≈7.7×) --- a lower bound, not an upper bound.
-\mbox{{[}1P{]}}\hspace{0pt}\mbox{{[}DERIVED{]}}}
+The same caveat governs the two Qwen3‑Embedding rows: their
+\textasciitilde77 and \textasciitilde512 GFLOP are total‑parameter
+proxies, and their token tables are large (151,669 × 1024 ≈ 155M
+parameters for the 0.6B, ≈26\% of its total; 151,665 × 2560 ≈ 388M for
+the 4B), so those two figures overstate encoder compute by a wider
+margin than the sentence‑transformer rows --- compare them on body
+parameters, and treat every ratio across these rows as a proxy ratio,
+not a measured cost. \mbox{{[}1P{]}}\hspace{0pt}\mbox{{[}DERIVED{]}}}
+
+\textbf{Qualification protocol for the two new rows --- they carry no
+local numbers.} Both Qwen3‑Embedding sizes are listed for their
+documented properties (HF \texttt{Qwen/Qwen3-Embedding-0.6B} and
+\texttt{-4B} model cards: dim 1024/2560, MRL truncation, 32K context),
+not as a recommendation, and nothing in Table 5‑1 measures retrieval
+quality. Before either displaces a baseline, run one fixed protocol on
+the target corpus: the same chunk set and a frozen query set split into
+dev and test, scored by recall@k (k = 10, 50) and nDCG@10, with p95
+encode latency at the production batch size and the full index memory at
+the chosen truncation dimension --- the raw vector payload of §5.3.1 is
+a floor, not the index. Score each candidate twice, single‑stage ANN and
+two‑stage ANN plus a shared reranker, because a stronger first stage can
+lose its advantage once reranking equalizes the top of the list. The
+\textasciitilde77 and \textasciitilde512 GFLOP proxies state what each
+candidate costs, not what it recovers: the \textasciitilde5× and
+\textasciitilde36× compute steps over mpnet are only worth paying for a
+gain that survives the test split.
 
 \mbox{{[}ILLUSTRATIVE{]}}\hspace{0pt}\mbox{{[}HYPOTHESIS{]}}: \emph{within a given embedding
 family or a controlled dimensionality experiment}, reducing the
@@ -314,6 +346,11 @@ pair (the table gives use cases, not metrics), and an unquantified gain
 would have to clear a \textasciitilde3× FLOP bar (≈43 vs ≈14 GFLOPs per
 64‑token embedding in the table above, the same ratio as their parameter
 counts) --- validate the gain on the target corpus before paying it.
+That recommendation is conditional on the protocol above (Table 5‑1's
+two Qwen3‑Embedding rows are unmeasured candidates, not a ranking): if
+either wins recall@10 or nDCG@10 on the held-out split within the
+\textasciitilde120 ms retrieval budget and at acceptable index memory,
+the 768‑dim choice is superseded.
 
 \Needspace{250pt}
 
@@ -435,7 +472,10 @@ carry \mbox{{[}ILLUSTRATIVE{]}}\hspace{0pt}\mbox{{[}HYPOTHESIS{]}} --- the row l
 reasoned but unvalidated, so Axis 2 is \mbox{{[}HYPOTHESIS{]}}, not
 \mbox{{[}DERIVED{]}} (Ch 4, Table 4‑2 note 1); only the generation verdict,
 which rests on the canonical 70B geometry, keeps \mbox{{[}canonical
-scenario{]}}\hspace{0pt}\mbox{{[}DERIVED{]}}.
+scenario{]}}\hspace{0pt}\mbox{{[}DERIVED{]}}. Table 5‑1's two Qwen3‑Embedding rows are
+unmeasured candidates, so this verdict is conditional on the protocol
+there: a candidate that wins recall@10 or nDCG@10 on the held‑out split
+within the \textasciitilde120 ms retrieval budget supersedes it.
 
 \subsection{(b) Generation‑model selection for the answer
 leg}\label{b-generationmodel-selection-for-the-answer-leg}

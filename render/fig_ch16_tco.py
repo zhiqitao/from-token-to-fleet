@@ -138,7 +138,7 @@ ax.axvline(vol_max, color='0.30', ls='--', lw=1.4, zorder=5)
 # white face never occludes the dashed line and the box never straddles the plot
 # top edge (it previously sat at y=8.8e6 against the 1e7 top bound).
 ax.annotate('feasible max 24.96M',
-            xy=(vol_max, 4.4e6), xytext=(vol_max*0.16, 4.4e6),
+            xy=(vol_max, 4.4e6), xytext=(vol_max*0.12, 4.4e6),
             ha='center', va='center', fontsize=8.1, color='0.15', fontweight='bold',
             arrowprops=dict(arrowstyle='-|>', lw=1.2, color='0.15',
                             mutation_scale=10, shrinkA=3, shrinkB=0),
@@ -207,7 +207,7 @@ ax.plot([be_hi, be_hi], [self_total, span_y], '-', color='#c0392b', lw=1.0, zord
 ax.annotate(f'break-even ≈ {be_mid/1e6:.1f}M\n'
             f'sensitivity ≈ {be_lo/1e6:.1f}–{be_hi/1e6:.1f}M\n'
             f'(a region, not a point)',
-            xy=(be_mid, self_total), xytext=(6.0e4, 4.2e5),
+            xy=(be_mid, self_total), xytext=(6.0e4, 2.8e5),
             ha='center', va='center', fontsize=8.5, color='#c0392b',
             fontweight='bold',
             arrowprops=dict(arrowstyle='-|>', lw=0.8, color='#c0392b',
@@ -220,9 +220,19 @@ ax.legend(fontsize=8.8, loc='upper left', ncol=1, frameon=False,
           handlelength=1.3, labelspacing=0.25, bbox_to_anchor=(0.02, 0.97))
 # The x-axis dimension is named ON the axis (R04/F0201): option (A),
 # duration/duty-cycle varied at a FIXED 40 rps peak + FIXED 21-host fleet.
-ax.set_xlabel(f'Requests/month (log) — load duration varied within the fixed '
-              f'{active_s:,.0f} s active window; {sc["peak_rps"]:.0f} rps peak, '
-              f'{n_hosts}-host fleet', fontsize=9, labelpad=6)
+# R08 P0 FIX (clip): this label was ONE 118-character line ~7.35 in wide on a
+# 6.1 in canvas, centred on the axes (centre 3.36 in), so it ran from -0.32 to
+# 7.03 in and the leading "Re" of "Requests/month" was cut off by the figure
+# bounding box on the left.  savefig() is intentionally NOT bbox_inches='tight'
+# (print-size authored: 6.1 x 5.0 must be preserved for the column width), so
+# the label is wrapped instead: two balanced lines, ~4.63 in wide, spanning
+# 1.04-5.67 in — fully inside the canvas with margin on both sides.
+# Wording is unchanged; only a newline was inserted.
+ax.set_xlabel('Requests/month (log) — load duration varied within the fixed 624,000 s\n'
+              'active window; '
+              f'{sc["peak_rps"]:.0f} rps peak, '
+              f'{n_hosts}-host fleet', fontsize=9, labelpad=6,
+              linespacing=1.35)
 # Header: two fig.text lines with a clear box-gap (va='top', stepped y).
 fig.text(0.5, 0.99,
          'ILLUSTRATIVE SCENARIO — NOT APPLES-TO-APPLES (see Table 16-1 / Ch 16)',
@@ -230,7 +240,10 @@ fig.text(0.5, 0.99,
 fig.text(0.5, 0.945,
          f'TCO break-even ({n_hosts}-host fleet)',
          fontsize=9.5, color='black', ha='center', va='top')
-fig.text(0.11, 0.012,
+# R08 P0: x shifted 0.11 -> 0.095 — the longest footer line ran to x=439.1 pt on
+# a 439.2 pt canvas (flush with the right edge, trailing glyph at the boundary).
+# At 0.095 the same line ends ~6.6 pt inside the canvas.
+fig.text(0.095, 0.012,
          f'Assumptions: self-host flat (${self_total/1000:.1f}K/mo, {n_hosts} hosts, '
          f'incl. ${m1["staff"]/1000:.0f}K/mo staff);\n'
          f'cloud ${cloud_total/1000:.1f}K/mo = {m2["paid_host_hours"]:,.0f} paid '
@@ -246,7 +259,10 @@ fig.text(0.11, 0.012,
          f'{active_s:,.0f} s = {vol_max/1e6:.2f}M req/mo.',
          fontsize=8.2, color='#555', ha='left', va='bottom')
 
-plt.subplots_adjust(left=0.13, right=0.97, top=0.90, bottom=0.30)
+# R08 P0: bottom 0.30 -> 0.325 — the wrapped two-line xlabel needed 9 pt more
+# clearance above the six-line assumptions footer (the new second line touched
+# the footer's first line by ~1 pt).
+plt.subplots_adjust(left=0.13, right=0.945, top=0.90, bottom=0.325)
 out_png = REPO / 'design' / 'manuscript' / 'chapter-16' / 'figures' / 'fig-16-1601.png'
 out_pdf = out_png.with_suffix('.pdf')
 plt.savefig(out_png, dpi=350)

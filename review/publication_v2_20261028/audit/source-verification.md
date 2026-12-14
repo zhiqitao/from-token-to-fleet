@@ -491,3 +491,17 @@ Full unified diff:
 - **Claim-vs-source wording (MiMo-C13):** ch9's "Gloo is … a framework backend name" is not carried by the cited gloo README (0 occurrences of "backend" in it, re-checked 2026-10-31); the backend-name half is now cited separately to PyTorch v2.9.0 `docs/source/distributed.md` (200; "Gloo … backend" present), so each half of the sentence has a source that carries it.
 - **Re-run:** `python3 r10_check.py design/manuscript/chapter-27/chapter-27.md review/publication_v2_20261028/audit/source-verification.md` must exit 0 (GREEN) on the integrated tree.
 
+## 11. Model/evidence registry extension (M09, 2026-12-13)
+
+This ledger verifies **URL identity and immutability**. It does not carry model *identity* — checkpoint id, revision, release date, attention geometry, context contract, precision, licence — for the load-bearing examples whose arithmetic the book depends on. That layer now lives in a companion file:
+
+- `review/model-evidence-registry.md` — 20-field schema + 5 populated rows (canonical 70B teaching geometry, Llama-3 70B, Llama-2 70B, Mixtral 8×7B, Qwen3.8-27B).
+- `review/model-currency-regression-checklist.md` — the 6 recurring checks that keep the registry true.
+- `review/model-evidence-registry.json` — the same five rows machine-readable, and `review/check_model_registry.py` its gate (`PASS` on 2026-12-13: 5 rows × 20 fields, 26 locators resolving, 0 `measured` rows). Raw API/config reads behind every revision live in `review/model-evidence-registry.verification.md`.
+
+Two facts recorded there that change how this ledger should be read:
+
+1. **`A-S13`/`A-S14` Qwen3.8-27B pin has drifted.** The pinned revision `1d4bf0f2ff6012fd82039f2fa52739d0dd7c60c0` (retrieval-date pin, §2) is no longer the repository tip: the HF API returned `37561816e66b5b9153b1b64c10968c18c1e6f4a0` with `lastModified` 2026-11-07 on 2026-12-13. The pin remains correct *for the bytes this book cited*; any new claim must re-pin and re-verify.
+2. **Moving refs remain in chapters 7–9** (above). The registry rows for those models record the pinned revision actually checked, so a chapter-level fix can lift the SHA from there instead of re-deriving it.
+
+

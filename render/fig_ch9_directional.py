@@ -48,10 +48,15 @@ def main():
              ha='left', fontsize=9.5)
     fig.text(X_TEXT, .85, '140 GB per rank (245 GB sent at 1.75×): NVLink 544 ms | HDR 6,125 ms | RoCE 98,000 ms',
              ha='left', fontsize=9)
+    # M10: the footnote was one 107-character line at 9 pt on a 6.1 in canvas
+    # (needs ~530 pt of width for ~439 pt available), so both ends were sliced
+    # off in print ("…cal model; …not me…"). Wrapped to two short lines, and the
+    # legend lifts slightly to keep clear of the taller block.
     fig.legend(*ax.get_legend_handles_labels(), loc='lower center',
-               bbox_to_anchor=(.5, .055), fontsize=9, frameon=False)
-    fig.text(.5, .025, 'Analytical model; no offload, no per-step latency, no comm/comp overlap; send/recv full-duplex; not measured',
-             ha='center', fontsize=9)
+               bbox_to_anchor=(.5, .09), fontsize=9, frameon=False)
+    fig.text(.5, .012, 'Analytical model; no offload, no per-step latency, no comm/comp overlap;\n'
+                       'send/recv full-duplex; not measured',
+             ha='center', va='bottom', fontsize=9)
     assert FACTOR * 140 == 245
     assert abs(245 / 450 - 490 / 900) < 1e-12
     assert abs(245 / 40 - 6.125) < 1e-12

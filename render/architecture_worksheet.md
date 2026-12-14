@@ -15,9 +15,14 @@ operations, Row 8 Economics, reliability & recovery.
 | 1 | Business objective |  |  |
 | 1 | Constraints (privacy, region, ops, budget) |  |  |
 | 2 | Registered users (or seats) |  |  |
-| 2 | Concurrency (% active) |  |  |
-| 2 | Average request rate (rps) |  |  |
-| 2 | Peak request rate (rps) |  |  |
+| 2 | Active-user fraction (% of registered) |  |  |
+| 2 | Offered request rate (avg/peak, rps) |  |  |
+| 2 | Average request rate λ_offered (rps) |  |  |
+| 2 | Peak request rate λ_offered,peak (rps) |  |  |
+| 2 | Admitted request rate λ_admitted (rps) |  |  |
+| 2 | Mean KV-residency duration W (s) |  |  |
+| 2 | Reservation policy (full-context / dynamic) |  |  |
+| 2 | Derived concurrency (λ_admitted·W, requests in flight) |  |  |
 | 2 | Input tokens / request |  |  |
 | 2 | Output tokens / request |  |  |
 | 2 | TTFT budget / SLO |  |  |
@@ -54,3 +59,9 @@ operations, Row 8 Economics, reliability & recovery.
 | 8 | Test-load trace ID (recorded load generator config) |  |  |
 | 8 | Rollback trigger (when to revert the decision) |  |  |
 | 8 | ADR reference (which decision record / date) |  |  |
+
+Row 2 notes: the *offered* rate is demand at the edge; the *admitted* rate is
+what the host actually accepts — the two are equal only while nothing is queued
+or shed. `W` is the mean KV-holding time in seconds, and Little's law takes that
+mean, never a p95/p99. The reservation policy records whether a KV slot is held
+for the whole context or taken dynamically as the request runs.

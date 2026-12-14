@@ -152,13 +152,19 @@ def make_copyrightpage():
     # \nolinkurl lets hyperref break it at its slashes without breaking the
     # hash itself.  The copyright page must stay one page (R5-004), so the
     # surrounding prose was tightened to pay for the longer printed URL.
-    lines.append(r"\noindent\textbf{Full terms:} \href{https://github.com/zhiqitao/from-token-to-fleet/blob/27f4cd571d53ecb2ac549d5825a77c87f8736ad3/LICENSE}{\nolinkurl{https://github.com/zhiqitao/from-token-to-fleet/blob/27f4cd571d53ecb2ac549d5825a77c87f8736ad3/LICENSE}}")
+    # R07 (P0): a baked SHA here went stale while the Edition-history panel was
+    # updated, so the two pages named different commits for the same concept.
+    # Both now carry the same build-time placeholder that sources.tex uses, and
+    # the build scripts substitute one live `git rev-parse HEAD` into both
+    # files -- so the copyright page, the full-license page and the
+    # Edition-history panel can never disagree again.
+    lines.append(r"\noindent\textbf{Full terms:} \href{https://github.com/zhiqitao/from-token-to-fleet/blob/@GITSHA@/LICENSE}{\nolinkurl{https://github.com/zhiqitao/from-token-to-fleet/blob/@GITSHA@/LICENSE}}")
     lines.append("")
     # Round-8 findings F-003 / FTTF-005: the printed URL shows the abbreviated
     # commit for legibility, so say plainly that it is the abbreviation of the
     # pinned 40-character hash and that the commit -- not the URL -- is the
     # immutable reference, with the date the pointer was checked.
-    lines.append(r"\noindent\textbf{Edition source revision.}\ This edition is built from commit \mbox{\texttt{27f4cd571d53ecb2ac549d5825a77c87f8736ad3}} (short \texttt{27f4cd5}). The link above resolves that commit's \texttt{LICENSE} file directly, so the terms quoted here can be read in their exact published form (raw file: \href{https://raw.githubusercontent.com/zhiqitao/from-token-to-fleet/27f4cd571d53ecb2ac549d5825a77c87f8736ad3/LICENSE}{\nolinkurl{https://raw.githubusercontent.com/zhiqitao/from-token-to-fleet/27f4cd571d53ecb2ac549d5825a77c87f8736ad3/LICENSE}}). Both printed URLs carry the full 40-character hash, so the identifier this page treats as authoritative is the one a reader can copy; \texttt{27f4cd5} is only a legible abbreviation of it. The URLs are convenience pointers, checked 2026-11-24: the pinned commit, not the URL, is the immutable reference.\par}")
+    lines.append(r"\noindent\textbf{Edition source revision (build commit).}\ This edition is built from commit \mbox{\texttt{@GITSHA@}} (short \texttt{@GITSHA7@}). The link above resolves that commit's \texttt{LICENSE} file directly, so the terms quoted here can be read in their exact published form (raw file: \href{https://raw.githubusercontent.com/zhiqitao/from-token-to-fleet/@GITSHA@/LICENSE}{\nolinkurl{https://raw.githubusercontent.com/zhiqitao/from-token-to-fleet/@GITSHA@/LICENSE}}). Both printed URLs carry the full 40-character hash, so the identifier this page treats as authoritative is the one a reader can copy; \texttt{@GITSHA7@} is only a legible abbreviation of it. The URLs are convenience pointers, checked 2026-12-12: the pinned commit, not the URL, is the immutable reference.\par}")
     lines.append("")
     lines.append(r"\noindent\textbf{Edition identification.} First edition, 2026 --- build identifier \texttt{v20260913}; single evidence cutoff \textbf{2026-08-30}. Both identifiers are restated in the Preface and the Edition-history panel of the Sources, Method, and Reproducibility chapter, which also lists the dated addendum revisions this PDF carries.")
     lines.append("")
@@ -267,10 +273,15 @@ def make_list_of_tables():
     # closed p. 56 while the rows opened on p. 58, after a full-page figure);
     # chapter-03 now clears the pending figure and holds the caption with the
     # table, so every folio here names the page its caption opens on.
+    # R09/V08: the folio is the page the table's first rows begin on, which is
+    # not always the page the caption stands on --- ten tables in this edition
+    # set their caption on the page before the rows start, so the old wording
+    # ("the page where a table's caption and its first rows begin") over-claimed
+    # a same-page rule the layout does not keep.  State only what \pageref names.
     lines.append(r"{\footnotesize Every table the book numbers, with the page on which its "
                  r"first rows begin. Unnumbered tables --- inline worked calculations and "
                  r"continuation panels --- carry no printed ID and are not indexed here. "
-                 r"A folio names the page where a table's caption and its first rows begin." + chr(92) + "par}")
+                 r"A folio names the page on which the table's first rows begin." + chr(92) + "par}")
     # Round-8 finding finding-006: the canonical-scenario ledger is the anchor
     # every downstream worked example draws its inputs from, so the index says
     # so rather than leaving the reader to infer it from the table's title.
@@ -343,7 +354,7 @@ def make_license_chapter():
         "",
         r"\noindent This is the operative licence for the work, reproduced verbatim "
         r"from the \texttt{LICENSE} file at the edition's pinned commit "
-        r"(\texttt{27f4cd5}, full hash \texttt{27f4cd571d53ecb2ac549d5825a77c87f8736ad3}). "
+        r"(\texttt{@GITSHA7@}, full hash \texttt{@GITSHA@}). "
         r"Where this text and the plain-language summary on the copyright page "
         r"differ, this text governs.",
         "",

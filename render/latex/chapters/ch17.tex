@@ -107,14 +107,17 @@ would overstate the concurrency figure by a factor of 80.
 decode) --- the non-agentic canonical request, W = 8.6 s (§17.8's
 agentic W is larger) --- Little's Law puts ≈ 40 × 8.6 ≈ \textbf{344
 requests in flight}, against a KV capacity of \textasciitilde17.5 per
-host (conservative integer floor 17). \textbf{A single host is not
-viable at peak even for the non-agentic canonical workload} --- the
-fleet needs roughly ⌈344/17⌉ = \textbf{21 hosts} at 40 rps (\textbf{31
-working hosts} at the 70\% × 95\% provisioning policy, \textbf{32 total
-with N−1} --- \hyperref[tab:17.1]{Table 17-1}), and more for growth to 100 rps. This reverses
-the intuition that one 8×H100 host can serve the canonical peak: the
-fleet is a necessity there, driven by the product of service time (8.6
-s) and arrival rate.
+host (conservative integer floor 17). The 17-slot count assumes
+full-context reservation (each request reserves its entire 9,500-token
+context), so it is policy-conditional, not a universal physical lower
+bound; dynamic allocation can lower average occupancy. \textbf{A single
+host is not viable at peak even for the non-agentic canonical workload}
+--- the fleet needs roughly ⌈344/17⌉ = \textbf{21 hosts} at 40 rps
+(\textbf{31 working hosts} at the 70\% × 95\% provisioning policy,
+\textbf{32 total with N−1} --- \hyperref[tab:17.1]{Table 17-1}), and more for growth to 100
+rps. This reverses the intuition that one 8×H100 host can serve the
+canonical peak: the fleet is a necessity there, driven by the product of
+service time (8.6 s) and arrival rate.
 
 \textbf{KV compression is the first lever.} Switching KV to FP8 (κ ≈
 1.31 MB/token, raw byte-halving --- exactly 50\% of FP16
@@ -567,13 +570,13 @@ At the canonical peak:
   (iii)} (⌈20.21⌉, causal-triangle), \textbf{22 under case (ii)}
   (⌈21.81⌉, full-square conservative). Under case (ii) the compute
   screen \textbf{binds above} the KV screen, so the capacity floor is
-  \textbf{max(KV, compute) = 22 hosts} --- and at the 70\% × 95\% + N−1
-  policy \textbf{⌈21.81/0.665⌉ + 1 = 34 hosts} under case (ii) versus
-  \textbf{32} for KV-only (⌈344/11.305⌉ + 1). \textbf{19 / 21 / 22 / 32
-  / 34 are all illustrative planning screens under their stated
-  FLOP-counting case and the 35\% MFU assumption --- NOT measured
-  SLO-goodput.} This is the honest fleet size and matches the
-  throughput/latency analysis in \hyperref[chap:20]{Chapter 20}.
+  \textbf{max(KV, compute) = 22 hosts} (marginal; the joint
+  prefill+decode FLOP/HBM screen is separate, §17.4.2) --- and at the
+  70\% × 95\% + N−1 policy \textbf{⌈21.81/0.665⌉ + 1 = 34 hosts} under
+  case (ii) versus \textbf{32} for KV-only (⌈344/11.305⌉ + 1).
+  \textbf{19 / 21 / 22 / 32 / 34 are illustrative screens under their
+  stated FLOP-counting case and 35\% MFU --- NOT measured SLO-goodput.}
+  They match the throughput/latency analysis of \hyperref[chap:20]{Chapter 20}.
 \item
   \textbf{The 25 ms/token in W is the TPOT \emph{budget}, not a measured
   per-step time.} The weights-only decode-bandwidth floor for the
@@ -737,6 +740,26 @@ ceiling assumes no decode interference. The achieved MFU is below the
 exceeds the idealized ceiling, so headroom is negative --- the real
 headroom is smaller than \textasciitilde7\% and may be negative.
 
+\textbf{Joint constraint.} Colocated prefill and decode share the GPUs,
+so their demands add rather than alternate:
+
+\[\lambda\,(F_\text{prefill} + F_\text{decode}) \le N \cdot P_\text{eff}\]
+
+with \(F\) the per-request FLOP of each phase and \(P_\text{eff}\) the
+sustained per-host FLOP/s after \(u\) and \(\rho\) ---
+workload-dependent, hence measured. The bandwidth screen must carry both
+phases' memory traffic as well. Stronger than the
+\(\max(\text{KV}, \text{compute})\) screen --- which is a
+\emph{marginal} screen, since it checks each phase against its own
+ceiling and never checks the sum --- but necessary only: SLO feasibility
+still needs a benchmark at the target p95.
+
+\textbf{These per-phase screens are marginal screens only; the joint
+constraint above subsumes them and must be checked separately.} A host
+can pass the KV screen and the prefill screen on their own and still
+fail the joint inequality, because colocated prefill and decode add
+their FLOP demand and their HBM traffic on the same hardware.
+
 Therefore the \textasciitilde2.0 req/s/host figure is a
 \textbf{KV-slot-based analytical UPPER bound on admitted request
 completion rate, conditional on an assumed mean KV residency time} ---
@@ -761,7 +784,8 @@ screen's counts, unchanged. Under case (i) the prefill leg leaves
 \textasciitilde7\% headroom and does not bind against the 21-host KV
 screen --- at the 70\% × 95\% policy the screens resolve as: case (i)
 does not bind (29 vs the 31-host KV policy screen), case (iii) ties it
-(32), case (ii) binds (34); all three are already tabulated in \hyperref[tab:17.1]{Table 17-1}.
+(32), case (ii) binds (34) --- marginal, the §17.4.2 joint screen
+separate; all three in \hyperref[tab:17.1]{Table 17-1}.
 
 \subsection{Load‑balancer overhead
 factor}\label{loadbalancer-overhead-factor}

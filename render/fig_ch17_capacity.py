@@ -97,7 +97,12 @@ ax.annotate('one host cannot meet load\nabove ~2.0 req/s',
 # peak (5.5) to the N=4 line (8.0), and the 0.5 req/s failover margin
 # (5.5 -> 6.0) is labelled on its own just above the N-1 line.
 ax.axhspan(N1res, N4, color='#2c7a4b', alpha=0.16)   # reserve-host band, 6.0 -> 8.0
-ax.text(0.9, N1res+1.45, 'reserve host: 2.0 req/s, 6.0 → 8.0', fontsize=7.6,
+# M10: stacked above the N-1 residual label it overlapped it by ~5 pt of glyph
+# height (PDF text layer: 'ideal,' on 'req/s,'), and lifting it clear of the
+# N-1 label only pushed it into the two-line 'N = 4 fleet' label. It now sits to
+# the RIGHT of the N-1 label on the same baseline, inside the same 6.0-8.0 band
+# it measures; both labels read left-to-right with no glyph overlap.
+ax.text(4.95, N1res+0.72, 'reserve host: 2.0 req/s, 6.0 → 8.0', fontsize=7.6,
         color='#1e6b3a', ha='left', va='center', fontweight='bold')
 bx = 10.6
 ax.plot([bx, bx], [peak, N4], color='#555', lw=1.2)   # bracket 5.5 -> 8.0 (headroom)

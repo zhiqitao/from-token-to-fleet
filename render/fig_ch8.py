@@ -49,7 +49,13 @@ ax.axvline(r200, color='#c0392b', ls='--', lw=1.2)
 # line so the line runs beside rather than through the label (Loop-5 F5).
 ax.text(r100*1.06, peak*0.42, f'H100 ridge ≈ {r100:.0f}', fontsize=8.5, color='#27408b', ha='left',
         bbox=dict(boxstyle='round,pad=0.22', fc='white', ec='none'))
-ax.text(r200*0.90, peak*0.05, f'H200 ridge ≈ {r200:.0f}', fontsize=8.5, color='#c0392b', ha='right',
+# M10: this label used to sit at data (r200*0.90, peak*0.05). The 'decode batch
+# B=8' callout above it ends at the same height, so that callout's white bbox
+# covered the top third of the glyphs, and both roofline curves crossed the
+# 'H200' prefix. It is now anchored in axes coordinates in the empty band under
+# the memory-bound slopes, immediately left of its own (dashed) ridge rule.
+ax.text(0.58, 0.045, f'H200 ridge ≈ {r200:.0f}', transform=ax.transAxes, fontsize=8.5,
+        color='#c0392b', ha='right', va='center', zorder=8,
         bbox=dict(boxstyle='round,pad=0.22', fc='white', ec='none'))
 
 # Lift grid-line alpha to lower visibility (still informative but won't compete with labels)

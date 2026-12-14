@@ -80,6 +80,77 @@ text looks the same. The framework prevents the architect from
 optimizing one dimension at the expense of others --- a common failure
 mode.
 
+\subsection{The unit of work changes with the workload
+class}\label{the-unit-of-work-changes-with-the-workload-class}
+
+The six dimensions say \emph{what} must be characterized. They do not
+say what one unit of work is, and that unit changes with the workload
+class. Naming it is the step that precedes every resource calculation:
+an estimate built on the wrong unit is wrong before it is measured, not
+after. The table below is a definition aid, not a catalogue --- it adds
+no model entries (Appendix A holds those), and where an implementation
+detail decides a row, that detail stays unknown until the deployed stack
+is inspected rather than being assumed here.
+
+\textbf{Table --- work unit, primary resource, and acceptance question,
+by workload class}
+
+\nopagebreak[4]
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{0.2127\linewidth}
+  >{\raggedright\arraybackslash}p{0.2127\linewidth}
+  >{\raggedright\arraybackslash}p{0.2127\linewidth}
+  >{\raggedright\arraybackslash}p{0.2127\linewidth}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Workload class
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Work unit(s) to count
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Primary resource it drives
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Acceptance question
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Text RAG & retrieved-document and query tokens in; output tokens out &
+Retrieval quality, prefill work, decode steps, KV residency & Did the
+answer succeed --- correct and grounded in the retrieved evidence? \\
+\noalign{\label{tab:4.3}}
+Long-context, hybrid attention & tokens × layers attended locally
+vs.~globally; per-layer state & History allocation per layer, attention
+read traffic, state replay on a cache miss & Does quality hold at the
+target length inside the per-request memory budget? \\
+Vision-language & images × resolution (pixel count) + text tokens &
+Encoder work, multimodal batch packing & Is the answer about the image
+accurate at the stated resolution? \\
+Video diffusion & latent grid (height × width × frames ÷ patch),
+denoising steps & DiT compute per step, activation memory, end-to-end
+latency & Is the clip acceptable at the target resolution and length? \\
+Reasoning model & reasoning-token budget per task & Test-time compute,
+cost per \emph{solved} task, time-to-answer & Does extra thinking buy
+enough accuracy to justify its compute and latency? \\
+Agentic workflow & tool calls, retries, context growth per task &
+Long-horizon state, variance across task traces, tool latency on the
+critical path & Did the task complete without unsafe or irreversible
+actions? \\
+\end{longtable}
+
+\emph{(Table-level provenance --- every row: a qualitative
+characterization of one workload class, \mbox{{[}ILLUSTRATIVE{]}}\hspace{0pt}\mbox{{[}DERIVED{]}}
+by analogy from the six-dimension framework and the canonical RAG
+baseline; no cell carries a measured value or is a sizing input. The
+unit is what to instrument; the implementation behind it ---
+local/global attention layer mix, encoder tiling, denoising schedule,
+scheduler and retry policy --- is unknown until the stack is inspected,
+and is left unknown here. The generator-dependence of the work unit is
+Ch 2 §1, the hybrid-attention history budget Ch 7 §7.3, the whole-clip
+denoising budget Ch 8 §6, the agent-turn trace Ch 19; the arithmetic
+those units feed is Ch 8 and Ch 11 + App. B. Model families and their
+specs are Appendix A's scope and appear nowhere here.)}
+
 \ntsection{Mental Model}\label{mental-model}
 
 
@@ -188,7 +259,7 @@ input tokens per \$1) is an \textbf{hour-basis mismatch, not comparable}
 with the 2.76M figure --- derivation in note † beneath the table. The
 2.76M figure is \textbf{active-hours only}: quote it only against
 another active-hours basis. Policy fleet (70\% max-utilization × 95\%
-SLO-compliance headroom + N−1, Ch 17): 9 working / 10 provisioned hosts
+SLO-compliance headroom + N−1, Ch 17): 8 working / 9 provisioned hosts
 at average, 31 / 32 at peak. \textbf{Single-region N−1 pricing only ---
 multi-region active-active for the 99.9\% SLA is UNPRICED, so these
 figures understate the workload's own availability requirement}
@@ -299,7 +370,7 @@ Value
 \bottomrule\noalign{}
 \endlastfoot
 Employees / registered users & \textasciitilde2,000 \\
-\noalign{\label{tab:4.3}}
+\noalign{\label{tab:4.4}}
 Concurrent users (typical) & \textasciitilde100 active users (5\% of
 2,000) --- \emph{population measure, NOT synonymous with in-flight
 inference requests; execution occupancy is derived separately below} \\
@@ -404,7 +475,7 @@ Per-host monthly cost (reference) & \textasciitilde\$14.6K/host/mo
 on-demand (20 × 730 hr); the \textasciitilde\$15,000 figure is an
 \emph{illustrative per-host cap}, not the workload ceiling.
 Workload-level spend: \textasciitilde\$87.6K--\$306.6K/mo at full
-utilization, \textasciitilde\$146K--\$467K/mo on the 70\% × 95\% + N−1
+utilization, \textasciitilde\$131K--\$467K/mo on the 70\% × 95\% + N−1
 policy fleet --- see the sidebar below. These are \textbf{single-region,
 N−1-only} figures; multi-region active-active for the canonical 99.9\%
 SLA is \textbf{UNPRICED}, so they understate the workload's own
@@ -448,15 +519,16 @@ host at \textasciitilde\$20/hr × 730 hr ≈ \$14.6K/mo (\$14.6K/host/mo
 on-demand --- Ch 16/17). Meeting the canonical \textasciitilde10 rps
 average / \textasciitilde40 rps peak needs \textasciitilde6--21 hosts,
 so the workload's full-utilization (no-headroom) spend is
-\textasciitilde\$87.6K--\$306.6K/mo --- \textasciitilde\$146K--\$467K/mo
+\textasciitilde\$87.6K--\$306.6K/mo --- \textasciitilde\$131K--\$467K/mo
 on the 70\% × 95\% + N−1 policy fleet (two steps, so the figures are
 reproducible: \textbf{(1)} full-utilization hosts N = ⌈λ ×
 \(W_{\mathrm{exec}}\) ÷ 17 slots⌉ → ⌈86 ÷ 17⌉ = 6 at average and ⌈344 ÷
-17⌉ = 21 at peak; \textbf{(2)} provisioned total = ⌈N ÷ (u × ρ)⌉ = ⌈N ÷
-0.665⌉, working = total − 1 → 6 hosts → ⌈6 ÷ 0.665⌉ = 10 provisioned, 9
-working; 21 hosts → ⌈21 ÷ 0.665⌉ = 32 provisioned, 31 working; 10 ×
-\$14.6K ≈ \$146K and 32 × \$14.6K ≈ \$467K, priced on provisioned hosts
-because the N−1 spare is paid for):
+17⌉ = 21 at peak; \textbf{(2)} the \emph{unrounded} demand d = 86 ÷ 17 =
+5.059 and 344 ÷ 17 = 20.235 flows to working = ⌈d ÷ (u × ρ)⌉ = ⌈d ÷
+0.665⌉, total = working + 1 → average ⌈5.059 ÷ 0.665⌉ = ⌈7.61⌉ = 8
+working, 9 provisioned; peak ⌈20.235 ÷ 0.665⌉ = ⌈30.43⌉ = 31 working, 32
+provisioned; 9 × \$14.6K ≈ \$131K and 32 × \$14.6K ≈ \$467K, priced on
+provisioned hosts because the N−1 spare is paid for):
 
 \nopagebreak[4]
 \begin{longtable}[]{@{}
@@ -488,7 +560,7 @@ volume: an hour-basis mismatch, \textbf{not comparable} with the
 hour-matched figure for the same 6-host fleet (\$20,800/mo ≈ \$3.33/1K,
 next row), and \textbf{not a per-request unit cost} (quote ≈\$3.33/1K
 instead) \\
-\noalign{\label{tab:4.4}}
+\noalign{\label{tab:4.5}}
 Cloud, 6 hosts --- active-hours basis (6 × 173.33 h × \$20) ---
 \textbf{default} unit-cost input & \$20,800 & ≈ \$3.33 & 173.33 h/mo = 8
 h × 260 workdays ÷ 12 & hour-matched end to end (numerator and volume
@@ -930,7 +1002,7 @@ In-flight requests (λ·\(W_{\mathrm{exec}}\) ≈ 8.6 s)
 \endlastfoot
 Average & 100 (5\% × 2,000) & \textasciitilde10 rps &
 \textasciitilde86 \\
-\noalign{\label{tab:4.5}}
+\noalign{\label{tab:4.6}}
 Peak & 400 (20\% × 2,000) & \textasciitilde40 rps &
 \textasciitilde344 \\
 \end{longtable}
@@ -1251,8 +1323,8 @@ cost structure:
   request} at peak (the × 3,600 converts requests per second to requests
   per hour, so each denominator is an hourly request count matched to
   the hourly \$/hr spend; 6/21-host full-util basis; the 70\% × 95\% +
-  N−1 policy fleet --- 10 provisioned hosts at average, 32 at peak ---
-  gives \textasciitilde\$0.0056 / \textasciitilde\$0.0044) --- average
+  N−1 policy fleet --- 9 provisioned hosts at average, 32 at peak ---
+  gives \textasciitilde\$0.0050 / \textasciitilde\$0.0044) --- average
   and peak no longer coincide exactly, because the floor-17 KV screen
   rounds 10 rps up to 6 hosts and 40 rps up to 21 (6/10 ≠ 21/40), so the
   peak lands slightly cheaper per request. \textbf{Two duty-cycle bases,
@@ -1324,7 +1396,7 @@ managed-API-by-token) & \mbox{{[}canonical scenario{]}}\hspace{0pt}\mbox{{[}ASSU
 cloud list snapshot & \textasciitilde\$1.20 / 1M input tokens,
 \textasciitilde\$2.00 / 1M output tokens (mid-tier; the frontier-class
 API in Ch 16 is \textasciitilde\$2/\$8 per 1M) \\
-\noalign{\label{tab:4.6}}
+\noalign{\label{tab:4.7}}
 Cloud on-demand rental cost per million input-only / output-only tokens
 --- the \$120/hr whole-fleet spend is 6 × \textasciitilde\$20/hr
 on-demand, NOT the capex/energy self-host basis of the sidebar
@@ -1380,9 +1452,9 @@ the same active-hours volume, i.e.~the hour-basis artifact (730 ÷ 173.33
 = 4.21), not a costlier design. \textbf{(e) \textasciitilde\$0.0029 per
 request} --- the \emph{same rate form as (c)} at the peak traffic level
 (21-host full-utilization fleet ÷ 40 rps), a traffic-level variant, not
-a new basis; \textbf{(f) \textasciitilde\$0.0056 /
+a new basis; \textbf{(f) \textasciitilde\$0.0050 /
 \textasciitilde\$0.0044 per request} --- the \emph{policy-fleet variant}
-of the same rate form (10 provisioned hosts at average, 32 at peak, ÷ 10
+of the same rate form (9 provisioned hosts at average, 32 at peak, ÷ 10
 rps and ÷ 40 rps), a fleet-size sensitivity, not a costlier design.
 \textbf{The default rented-fleet unit-cost figure to quote (average
 traffic, hour-matched basis): (c) \textasciitilde\$0.0033 per request
@@ -1402,10 +1474,10 @@ whole-fleet monthly spend on the \textbf{730-hour paid-occupancy basis}
 --- provisioned cost, not utilized cost:
 \textasciitilde\$87.6K--\$306.6K/mo at full utilization (6 hosts ×
 \textasciitilde\$14.6K; 21 hosts × \textasciitilde\$14.6K ≈ \$306.6K),
-\textasciitilde\$146K--\$467K/mo on the 70\% × 95\% + N−1 policy fleet
-(⌈6 ÷ 0.665⌉ = 10 provisioned hosts ≈ \$146K; ⌈21 ÷ 0.665⌉ = 32
-provisioned hosts ≈ \$467K), single-region N−1 only. The same fleets on
-the hour-matched active-hours basis spend
+\textasciitilde\$131K--\$467K/mo on the 70\% × 95\% + N−1 policy fleet
+(⌈5.059 ÷ 0.665⌉ = 8 working / 9 provisioned hosts ≈ \$131K; ⌈20.235 ÷
+0.665⌉ = 31 working / 32 provisioned hosts ≈ \$467K), single-region N−1
+only. The same fleets on the hour-matched active-hours basis spend
 \textasciitilde\$20.8K--\$72.8K/mo (6 × 173.33 h × \$20 ≈ \$20,800; 21 ×
 173.33 h × \$20 ≈ \$72,800) --- the two ranges are not one cost: the
 730-hour figures pay for idle hours, the active-hours figures do not.
@@ -1446,7 +1518,7 @@ Decision that reverses
 Short-context, high-throughput chat & Decode bandwidth + batch
 occupancy, not KV residency & Batch size and continuous-batching policy
 dominate; KV quantization is a smaller lever \\
-\noalign{\label{tab:4.7}}
+\noalign{\label{tab:4.8}}
 Long-context retrieval (32K--128K) & KV residency per request (linear in
 context) & Concurrency floor drops; FP8/GQA KV and P/D disaggregation
 become first-class, not optional \\
@@ -1476,7 +1548,12 @@ prefill compute and KV residency dominate. Each row above is a workload
 where a different dimension takes over --- and the architecture that is
 right for the canonical case is not automatically right for it. This is
 why the book keeps the six dimensions separate rather than collapsing
-them into one ``throughput'' number.
+them into one ``throughput'' number. The countable unit for each class
+--- what you count \emph{before} any arithmetic, and the acceptance
+question the count has to answer --- is defined once in §1's work-unit
+table, which precedes this chapter's numbers; this ledger answers the
+complementary question, which constraint dominates and which decision
+reverses.
 
 \ntsection{Measurement}\label{measurement}
 
@@ -1768,7 +1845,7 @@ does the workload characterization that this chapter walks through.
 variant is non-canonical. Its own inputs (5,000 employees, 10\% peak
 activity, 50 rps) carry \mbox{{[}ILLUSTRATIVE{]}}\hspace{0pt}\mbox{{[}ASSUMPTION{]}}. Every host
 count derived from them (24 case-(i) prefill screen, 26 KV screen, 28
-case-(ii) binding, 38 / 39 / 40 policy, 43 provisioned / 42 working
+case-(ii) binding, 37 / 39 / 40 policy, 41 working / 42 provisioned
 under case (ii)) carries \mbox{{[}ILLUSTRATIVE{]}}\hspace{0pt}\mbox{{[}DERIVED{]}}. The
 \textasciitilde8.6 s engine response duration is not a variant input:
 the variant inherits it unchanged from the canonical scenario
@@ -1807,37 +1884,30 @@ canonical 40 rps case uses (⌈344/17⌉ = 21):
 n_\text{hosts} = \left\lceil \frac{50 \text{ rps} \times 8.6 \text{ s}}{17 \text{ slots}} \right\rceil = \lceil 430/17 \rceil = \lceil 25.29 \rceil = 26 \text{ hosts} \quad (\text{full utilization})
 \]
 
-and on the u-only screen at a 70\% target utilization the
-\textbf{normative host-count form} of Ch 17 \hyperref[tab:17.1]{Table 17-1} gives ⌈26 ÷ 0.70⌉
-= ⌈37.14⌉ = \textbf{38 hosts} (the occupancy cross-check ⌈430/(17 ×
-0.7)⌉ = ⌈430/11.9⌉ = ⌈36.13⌉ = 37 sits one host below it) --- then
-\textbf{39 hosts} before the spare, \textbf{40 under the book's
-provisioning policy}, which multiplies the independent ρ = 0.95 as well
-and adds the N−1 reserve (⌈430/(17 × 0.70 × 0.95)⌉ = ⌈430/11.305⌉ =
-⌈38.04⌉ = 39; Ch 17 \hyperref[tab:17.1]{Table 17-1} adds +1 for the N−1 spare → 40).
-\textbf{The same total by the host-count form:} with N full-utilization
-hosts, total (provisioned) = ⌈N ÷ (u × ρ)⌉ = ⌈26 ÷ 0.665⌉ and working =
-total − 1 --- here N = ⌈430/17⌉ = 26, so ⌈26 ÷ 0.665⌉ = ⌈39.10⌉ = 40
-provisioned, 39 working. \textbf{Ceiling placement and the normative
-form.} The single normative rule is the host-count form (stated once in
-Ch 17 \hyperref[tab:17.1]{Table 17-1}): ceil the load to whole full-utilization hosts first
-(N = ⌈load ÷ C⌉), then total provisioned = ⌈N ÷ (u × ρ)⌉ and working =
-total − 1. The occupancy form --- ⌈load ÷ (C × u × ρ)⌉ --- is a
-\textbf{cross-check}, not the normative rule, and it may differ by one
-host because it divides the un-ceiled load before the ceiling. Where the
-screens disagree, the fleet is the \textbf{maximum of all screens} ---
-KV-residency/service-time, prefill-throughput, and policy fleet: the
-binding constraint wins --- and the text states which form produced the
-quoted number. Here the cross-check is one host below the normative form
-at the u-only screen --- 37 against 38 --- and at policy it returns 39,
-which is the \textbf{working} count, not a competing provisioned total:
-the normative form's 40 is that same 39 plus the N−1 spare. The
-normative form is the one quoted, 40 provisioned / 39 working; the
-cross-check is a bound on the working fleet, not a reproduction of the
-provisioned total. The one-host delta at the u-only screen is the
-expected rounding artifact of dividing the un-ceiled load before the
-ceiling, not a disagreement about policy; at policy the two forms agree
-on 39 working hosts and differ only by the spare. A prefill-throughput
+and on the u-only screen at a 70\% target utilization Ch 17 \hyperref[tab:17.1]{Table 17-1}'s
+normative rule gives \textbf{37 working hosts} --- ⌈d ÷ 0.70⌉ = ⌈25.294
+÷ 0.70⌉ = ⌈36.13⌉ = 37, with d = 430 ÷ 17 = 25.294 the
+\textbf{unrounded} host-equivalent demand --- then \textbf{39 working /
+40 provisioned under the book's provisioning policy}, which multiplies
+the independent ρ = 0.95 as well and adds the N−1 reserve: ⌈25.294 ÷
+0.665⌉ = ⌈38.04⌉ = 39 working, and Ch 17 \hyperref[tab:17.1]{Table 17-1} adds +1 for the N−1
+spare → 40. \textbf{One rule, applied once.} The normative rule is Ch
+17's single provisioning formula: working = ⌈d ÷ (u × ρ)⌉ and total =
+working + 1 (the N−1 reserve), with d = load ÷ C \textbf{unrounded}
+(25.294 here, not the ceiled 26). The occupancy form ⌈load ÷ (C × u ×
+ρ)⌉ is \textbf{algebraically identical}, not a separate cross-check ---
+d = load ÷ C, so ⌈(load ÷ C) ÷ (u × ρ)⌉ = ⌈load ÷ (C × u × ρ)⌉ = ⌈430 ÷
+11.305⌉ = 39 working --- one formula under two notations. What is
+\emph{not} the rule is the old shortcut ⌈N ÷ 0.665⌉ on the
+\textbf{rounded} count N = ⌈25.294⌉ = 26: it ceilings the demand twice,
+so for a fractional demand it lands a host high or low --- at the u-only
+screen it reads 38 against the policy's 37, and under case (ii) below 43
+provisioned against 42. Where the screens disagree, the fleet is the
+\textbf{maximum of all screens} --- KV-residency/service-time,
+prefill-throughput, and policy fleet: the binding constraint wins ---
+and the text states which screen produced the quoted number. The chain
+is therefore 26 full-utilization / 37 u-only / 39 working / 40
+provisioned, each from the unrounded demand. A prefill-throughput
 cross-check from the \hyperref[chap:8]{Chapter 8} model bounds it from below: 50 rps ×
 9,200 input = 460,000 prefill tokens/s ÷ \textasciitilde19,800 tokens/s
 per host (the host's \emph{sustained-planning} prefill rate, 8 ×
@@ -1852,28 +1922,27 @@ request monopolizing a host, not a per-host aggregate, and using it here
 would be a unit error.) \textbf{That 24 is the case-(i) linear-only
 screen} (\textasciitilde1.29 PFLOP/request), and only under that
 convention is prefill-throughput a \emph{lower} bound on host count,
-with the KV-residency/service-time \textasciitilde26 (full util) /
-\textasciitilde38 (u-only 70\%, normative host-count form) /
-\textasciitilde39 before the spare, 40 under the 70\% × 95\%
-provisioning policy (\hyperref[tab:17.1]{Table 17-1}, +1 N−1 spare) as the binding figure.
-Under case (ii) --- full-square attention, the same 9.2K request at
-1.5099 PFLOP (1.288 × 1.1723) --- the identical 50 rps demand is 50 ×
-1.5099 = 75.49 PFLOP/s ÷ 2.7692 PFLOP/s per host = 27.26 → \textbf{28
-hosts}, one host \emph{above} the 26-host KV screen: prefill binds, and
-by this mini-case's own rule the fleet is the maximum of the named
-screens --- \textbf{28 full-utilization hosts}, i.e.~⌈28 ÷ 0.665⌉ =
-\textbf{43 provisioned / 42 working} under the same 70\% × 95\% + N−1
-policy. Case (iii) (causal-triangle, ×1.0861) lands at 460,000 ÷ 18,210
-= 25.26 → 26, level with the KV screen. So the 26 / 38 / 39 / 40 chain
-quoted above is the KV screen, and it governs the fleet only under case
-(i); under case (ii) the prefill leg --- not KV residency --- sets the
-fleet, and 26 is a floor rather than the binding figure. All three are
-\emph{analytical} bounds that must be confirmed by benchmark goodput
-(\hyperref[chap:14]{Chapter 14}). Note this mini-case is a 5,000-employee growth scenario at
-50 rps, distinct from the canonical 40 rps peak (which sizes to
-\textasciitilde21 hosts full-util / \textasciitilde31 working at the
-70\% × 95\% policy (32 with N−1), Chapters 8/16/17/20/25); the two are
-separate cases, not a contradiction.
+with the KV-residency/service-time 26 (full util) / 37 (u-only 70\%) /
+39 working, 40 under the 70\% × 95\% provisioning policy (\hyperref[tab:17.1]{Table 17-1}, +1
+N−1 spare) as the binding figure. Under case (ii) --- full-square
+attention, the same 9.2K request at 1.5099 PFLOP (1.288 × 1.1723) ---
+the identical 50 rps demand is 50 × 1.5099 = 75.49 PFLOP/s ÷ 2.7692
+PFLOP/s per host = 27.26 → \textbf{28 hosts}, one host \emph{above} the
+26-host KV screen: prefill binds, and by this mini-case's own rule the
+fleet is the maximum of the named screens --- \textbf{28
+full-utilization hosts}, i.e.~⌈27.262 ÷ 0.665⌉ = ⌈41.0⌉ = \textbf{41
+working / 42 provisioned} under the same 70\% × 95\% + N−1 policy. Case
+(iii) (causal-triangle, ×1.0861) lands at 460,000 ÷ 18,210 = 25.26 → 26,
+level with the KV screen. So the 26 / 37 / 39 / 40 chain quoted above is
+the KV screen, and it governs the fleet only under case (i); under case
+(ii) the prefill leg --- not KV residency --- sets the fleet, and 26 is
+a floor rather than the binding figure. All three are \emph{analytical}
+bounds that must be confirmed by benchmark goodput (\hyperref[chap:14]{Chapter 14}). Note
+this mini-case is a 5,000-employee growth scenario at 50 rps, distinct
+from the canonical 40 rps peak (which sizes to \textasciitilde21 hosts
+full-util / \textasciitilde31 working at the 70\% × 95\% policy (32 with
+N−1), Chapters 8/16/17/20/25); the two are separate cases, not a
+contradiction.
 
 At the canonical instance rate (\textasciitilde\$20/hr per 8×H100 host),
 the canonical 6--21-host fleet on the \textbf{cloud rental basis} is

@@ -14,7 +14,11 @@ inp = I0 + Ts*d + Ts*g
 out = Of
 kv_gb = (inp + out) * kv_mb / 1000
 
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(6.1, 5.4), sharex=True)
+# M10: 5.4 -> 5.65 in. The band under the x-labels had to hold the two
+# legends (~46 pt) plus the six-line note (~62 pt) in the 109 pt below the
+# panels; at 5.4 in the note's last line fell off the canvas in the vector
+# PDF. The extra 0.25 in gives the block its own room instead of shrinking type.
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(6.1, 5.65), sharex=True)
 fig._hermes_print_sized = True   # regen must not re-boost/reflow
 
 w = 0.4
@@ -57,7 +61,7 @@ _legend_a = [
 # the four-line note (was -0.35, which dropped it below the note block). The
 # probe checks >= 6 pt clearance from the note and >= 8 pt legend type (8.6).
 ax1.legend(handles=[Patch(fc=c, ec='#333', hatch=h, label=l) for l, c, h in _legend_a],
-           fontsize=8.6, loc='upper center', bbox_to_anchor=(0.5, -0.25), ncol=1, frameon=False)
+           fontsize=8.6, loc='upper center', bbox_to_anchor=(0.5, -0.22), ncol=1, frameon=False)
 ax1.tick_params(labelsize=8.6)
 # FIG-19.2-06: thousands separators on panel (a) ticks to match '9,200' in the legend
 from matplotlib.ticker import FuncFormatter as _FF
@@ -82,7 +86,7 @@ ax2.set_ylabel('KV / request (GB, FP16)', fontsize=9)
 ax2.set_title('(b) KV 24.9 \u2192 34.0 GB', fontsize=9)
 ax2.grid(alpha=0.3, axis='y')
 ax2.legend(handles=[Patch(fc='#c0392b', ec='#333', hatch='..', label='KV / request (FP16)')],
-           fontsize=8.6, loc='upper center', bbox_to_anchor=(0.5, -0.29), ncol=1, frameon=False)
+           fontsize=8.6, loc='upper center', bbox_to_anchor=(0.5, -0.26), ncol=1, frameon=False)
 ax2.tick_params(labelsize=8.6)
 # headroom check: tallest horizontal label = 34.0 + 0.7 offset + ~3.0 units of
 # text height ≈ 37.7 < 40, so nothing clips at the top spine (was 48 when the
@@ -105,14 +109,19 @@ fig.text(0.5, 0.86, 'append-only bounding case: context only ever accumulates ac
 # live agent.  Placed in the empty band between the x-labels and the legend —
 # NOTE (FIG-19.2-02): the legend now sits ABOVE this block, so the reader meets
 # the swatches before the note. Last line is the FIG-19.2-1 resolution note.
-fig.text(0.5, 0.060,
+# M10: the six-line note was centred at y=0.060, so the block (6 × ~10.3 pt ≈
+# 62 pt = 0.16 of a 5.4 in canvas) ran ~7 pt below the canvas and the last line
+# was sliced by the page edge in the vector PDF (the PNG hid it because it is
+# cropped with bbox_inches='tight'). Raised to y=0.095 so the block sits inside
+# the canvas above the page edge and still clears the legends above it.
+fig.text(0.5, 0.0866,
          'counterfactual: each column = a separate completion after T turns,\n'
          'including one final 300-token answer — not successive states of one live agent.\n'
          'Bars are RETAINED context/KV, not summed per-call processed or billed tokens;\n'
          'tokens per submitted request grow ~2.5x under no prefix reuse (mix 68/25/5/2%, Table 19-1: 2.52x).\n'
          '(a) generated (γ=65/turn) is below visual resolution at this scale — see legend and Fig 19.3.\n'
          '(b) KV GB = tokens × 2.62 MB/token (FP16).',
-         ha='center', va='center', fontsize=8.6, color='#222')
+         ha='center', va='center', fontsize=8.6, color='#222', linespacing=1.05)
 plt.subplots_adjust(left=0.12, right=0.97, top=0.78, bottom=0.385, wspace=0.40)
 plt.savefig('design/manuscript/chapter-19/figures/fig-19-1902.png',
             dpi=400, bbox_inches='tight', pad_inches=0.05)

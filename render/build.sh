@@ -38,24 +38,36 @@ cd render/latex
 rm -f book.aux book.out book.toc book.lof book.log book.pdf book.bbl
 echo "== inject source revision (git SHA) =="
 GITSHA="$(git -C "$REPO" rev-parse HEAD)"
-# The @GITSHA@ placeholder lives in backmatter/sources.tex (an \input file),
-# NOT in book.tex, so substitute there and restore afterward to keep the repo clean.
+# The @GITSHA@ / @GITSHA7@ placeholders live in backmatter/sources.tex (the
+# Edition-history "Source revision" row) AND in the copyright / full-license
+# pages that emit_book.py writes into book.tex.  Both are substituted from this
+# one live value, so the pages cannot name different commits (R07).  Substitute
+# in a scratch copy of each file and restore them afterward to keep the repo
+# clean.
 SOURCE_BACKUP="$(mktemp "${TMPDIR:?TMPDIR must point to scratch}/ftf-sources.XXXXXX.tex")"
+BOOK_BACKUP="$(mktemp "${TMPDIR:?TMPDIR must point to scratch}/ftf-book.XXXXXX.tex")"
 cp backmatter/sources.tex "$SOURCE_BACKUP"
-trap 'cp "$SOURCE_BACKUP" backmatter/sources.tex; rm -f "$SOURCE_BACKUP"' EXIT
+cp book.tex "$BOOK_BACKUP"
+restore() {
+  cp "$SOURCE_BACKUP" backmatter/sources.tex; rm -f "$SOURCE_BACKUP"
+  cp "$BOOK_BACKUP" book.tex; rm -f "$BOOK_BACKUP"
+}
+trap restore EXIT
 python3 - "$GITSHA" <<'PY'
 from pathlib import Path
 import sys
-p = Path('backmatter/sources.tex')
-p.write_text(p.read_text().replace('@GITSHA@', sys.argv[1]))
+full = sys.argv[1]
+short = full[:7]
+for name in ('backmatter/sources.tex', 'book.tex'):
+    p = Path(name)
+    p.write_text(p.read_text().replace('@GITSHA7@', short).replace('@GITSHA@', full))
 PY
 echo "== lualatex passes =="
 for i in 1 2 3; do
   lualatex -interaction=nonstopmode -halt-on-error book.tex >/dev/null 2>&1 || {
     echo "lualatex pass $i FAILED"; exit 1; }
 done
-cp "$SOURCE_BACKUP" backmatter/sources.tex
-rm -f "$SOURCE_BACKUP"
+restore
 trap - EXIT
 echo "== fix_fig_struct (drop orphan cover-Figure shells, descriptive figure alt) =="
 cd "$REPO"

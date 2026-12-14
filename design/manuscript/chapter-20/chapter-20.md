@@ -69,6 +69,8 @@ The correct statement is: the fleet must satisfy every named screen, and the *la
 
 **Reading Fig 20.1's two gaps:** below saturation the ~5% gap between C_analytic(N) = N × 17/8.6 and C_eff(N) = 0.95 × C_analytic is the assumed throughput-efficiency derate; above saturation C_eff − S, with S = min(40, C_eff), is *unused* capacity from insufficient offered demand — not scheduling overhead. Queueing and tail-latency penalties are not determined by this two-line calculation and must be shown separately if claimed.
 
+**Re-derive before reusing.** For a contemporary checkpoint, rederive N under the Ch 17 **Table 17-1** provisioning rule — working = ⌈d ÷ (u·ρ)⌉, total = working + N_spare, on the *unrounded* demand — using that checkpoint's own KV geometry (see Ch 7 §7.3's Reference B GQA-8 panel and Ch 16 Note 16.3-1), its prefill FLOPs, and its measured SLO-goodput. Every host count in this chapter — 21/22/23 at the peak, 32/34 under the policy — is Reference-A-specific (dense 70B, full-MHA, FP16 KV) and must not be reused without that rederivation. And the decision metric is cost per quality-qualified task, not raw token throughput.
+
 #### Scheduling overhead
 A lightweight round-robin scheduler adds ~0.5 ms of dispatch latency per request [ILLUSTRATIVE] — negligible next to a real 7.5 s decode. The governing target is absolute: **< 100 ms p99 dispatch**, ~1.2% of the canonical 8.6 s request and, equivalently, ≤ 5% of the 2 s TTFT SLO turn budget; the fraction is derived from the absolute number, not a second constraint.
 
