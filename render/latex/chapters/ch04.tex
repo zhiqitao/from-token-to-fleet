@@ -3,11 +3,12 @@
 After this chapter we should be able to take a vague deployment ask ---
 ``thousands of employees asking questions over internal documents'' ---
 and turn it into a \emph{measurable workload} across six concrete
-dimensions. We will trace the arithmetic from user concurrency through
-traffic, token profile, latency, economics, and operational constraints,
-ending with a workload characterization that directly enables system
-architecture decisions. After this chapter, the question ``which model
-should we choose?'' can be answered with numbers, not intuition.
+dimensions. We will trace the arithmetic from the active-user fraction
+through traffic, token profile, latency, economics, and operational
+constraints, ending with a workload characterization that directly
+enables system architecture decisions. After this chapter, the question
+``which model should we choose?'' can be answered with numbers, not
+intuition.
 
 \ntsection{Concept}\label{concept}
 
@@ -371,11 +372,11 @@ Value
 \endlastfoot
 Employees / registered users & \textasciitilde2,000 \\
 \noalign{\label{tab:4.4}}
-Concurrent users (typical) & \textasciitilde100 active users (5\% of
-2,000) --- \emph{population measure, NOT synonymous with in-flight
-inference requests; execution occupancy is derived separately below} \\
-Concurrent users (peak) & \textasciitilde400 (20\% of 2,000) ---
-\emph{peak activity fraction, the same 4× scaling as the 10→40 rps peak
+Active users (typical) & \textasciitilde100 active users (5\% of 2,000)
+--- \emph{population measure, NOT synonymous with in-flight inference
+requests; execution occupancy is derived separately below} \\
+Active users (peak) & \textasciitilde400 (20\% of 2,000) --- \emph{peak
+activity fraction, the same 4× scaling as the 10→40 rps peak
 \mbox{{[}canonical scenario{]}}\hspace{0pt}\mbox{{[}ASSUMPTION{]}}} \\
 Mean request service time, \(W_{\mathrm{plan}}\) (planning headline ---
 not used for occupancy) & \textasciitilde10 s \emph{\mbox{{[}canonical
@@ -882,14 +883,15 @@ declaration-plus-occupancy walk-through, traceable line by line:
 \def\labelenumi{\arabic{enumi}.}
 \tightlist
 \item
-  \textbf{Concurrency}: a fraction \(f\) of the \(N\) registered users
-  are active at any moment. With \(f = 0.05\) and \(N = 2{,}000\) (the
-  active-user population is written \(U\); \(C\) is reserved throughout
-  the book for a host's KV slot capacity, \(C ≈ 17.5\) --- §4.6, Ch 17):
+  \textbf{Active-user fraction}: a fraction \(f\) of the \(N\)
+  registered users are active in the modeled window. With \(f = 0.05\)
+  and \(N = 2{,}000\) (the active-user population is written \(U\);
+  \(C\) is reserved throughout the book for a host's KV slot capacity,
+  \(C ≈ 17.5\) --- §4.6, Ch 17):
 \end{enumerate}
 
 \[
-U = f \cdot N = 0.05 \times 2{,}000 = 100 \text{ concurrent users}
+U = f \cdot N = 0.05 \times 2{,}000 = 100 \text{ active users}
 \]
 
 \begin{enumerate}
@@ -951,18 +953,17 @@ derived from those arrival rates via Little's Law (L = λ ×
 \(W_{\mathrm{exec}}\), \(W_{\mathrm{exec}}\) ≈ 8.6 s). The point of the
 exercise is to keep population, arrival rate, and occupancy separate,
 not to claim that a registered-user count empirically determines an
-arrival rate. Change any one assumption and the others shift
-accordingly; the architect recomputes them when the requirement changes.
-If the architect starts from a measured 10 rps instead, the relation
-runs the other way (it yields \textasciitilde86 in-flight at
-\(W_{\mathrm{exec}}\) ≈ 8.6 s, not a user count).
+arrival rate. Change one assumption and the others shift; the architect
+recomputes them. If the architect starts from a measured 10 rps instead,
+the relation runs the other way (it yields \textasciitilde86 in-flight
+at \(W_{\mathrm{exec}}\) ≈ 8.6 s, not a user count).
 
 Before moving on, it is worth naming the four distinct quantities so
 they are not collapsed: \textbf{registered users} are the population;
-\textbf{concurrent users} are the activity state (active users in the
-modeled window, not in-flight requests); \textbf{arrival rate} (λ) is
-requests per unit time; and \textbf{service time} (W) is the end-to-end
-duration of a request. Little's Law, L = λW, relates only the
+\textbf{active users} are the activity state (people using the tool in
+the modeled window, not in-flight requests); \textbf{arrival rate} (λ)
+is requests per unit time; and \textbf{service time} (W) is the
+end-to-end duration of a request. Little's Law, L = λW, relates only the
 request-level quantities --- L (in-flight requests), λ, and W --- not
 the registered- or active-user population; the architect must
 \emph{estimate or measure} request concurrency, arrival rate, and
@@ -970,15 +971,14 @@ service time --- none is a fixed property of the workload. Two further
 separations matter for KV planning and are easy to collapse, so we hold
 them apart here too:
 
-\textbf{``Concurrent users'' here means \emph{active users}, not
-simultaneous in-flight inference requests.} The 5\% figure gives
-\textasciitilde100 active users in the modeled activity window ---
-people who are using the tool over the window --- not 100 requests that
-are all mid-execution at the same instant. The in-flight \emph{request}
-concurrency is a different quantity, computed from Little's Law with the
-derived service time \(W_{\mathrm{exec}}\) ≈ 8.6 s. The two operating
-points are distinct rows, not one figure reconciled by an unstated
-multiplier:
+\textbf{``Active users'' here means people using the tool over the
+window, not simultaneous in-flight inference requests.} The 5\% figure
+gives \textasciitilde100 active users in the modeled activity window ---
+not 100 requests all mid-execution at the same instant. The in-flight
+\emph{request} concurrency is a different quantity, computed from
+Little's Law with the derived service time \(W_{\mathrm{exec}}\) ≈ 8.6
+s. The two operating points are distinct rows, not one figure reconciled
+by an unstated multiplier:
 
 \nopagebreak[4]
 \begin{longtable}[]{@{}
@@ -1010,18 +1010,18 @@ Peak & 400 (20\% × 2,000) & \textasciitilde40 rps &
 The reason these columns differ in kind is that \textbf{active-user
 population} and \textbf{request occupancy} are different state
 variables. Active users is a \emph{population} measure --- how many
-people engaged the tool over the modeled window. Request occupancy is an
+people engaged the tool over the window; request occupancy is an
 \emph{instantaneous} Little's-law quantity --- how many requests are
-resident in the serving system at a moment. They are related only
-through the arrival rate and service time, not through a per-user
-request multiplicity. So at the average operating point the population
-(\textasciitilde100) and the occupancy (\textasciitilde86) happen to be
-close, while at the peak they differ (400 vs 344); neither gap needs a
-``one user issues several requests'' reconciliation, and we do not claim
-one. Whenever the book says ``concurrent users,'' read ``active users in
-the modeled activity window''; whenever it needs the request-level
-occupancy that a host's KV budget must absorb, use the Little's-law λ·W
-figure for that specific operating point.
+resident at a moment. The two relate only through arrival rate and
+service time, not per-user request multiplicity. At the average point
+the population (\textasciitilde100) and the occupancy
+(\textasciitilde86) are close; at the peak they differ (400 vs 344).
+Neither gap needs a ``one user issues several requests'' reconciliation,
+and we do not claim one. Wherever an earlier draft says ``concurrent
+users,'' read ``active users in the modeled activity window''; whenever
+it needs the request-level occupancy that a host's KV budget must
+absorb, use the Little's-law λ·W figure for that specific operating
+point.
 
 \textbf{The \textasciitilde40 rps peak is assumed sustained over the
 provisioning burst interval, and the interval now has a stated duration:
@@ -1045,13 +1045,12 @@ target the same average rps.
 \begin{itemize}
 \tightlist
 \item
-  \textbf{Concurrent \emph{users} ≠ concurrent \emph{requests}.} ``100
-  concurrent users'' is a statement about the \emph{population's
-  activity}, not about how many requests are in flight at the scheduler
-  at any instant. The two are different state variables, and they need
-  not be close --- at the average operating point they happen to be
-  (\textasciitilde100 vs \textasciitilde86), at the peak they differ
-  (\textasciitilde400 vs \textasciitilde344).
+  \textbf{Active \emph{users} ≠ concurrent \emph{requests}.} ``100
+  active users'' is a statement about the \emph{population's activity},
+  not about how many requests are in flight at the scheduler at any
+  instant. They need not be close: \textasciitilde100 vs
+  \textasciitilde86 at the average point, \textasciitilde400 vs
+  \textasciitilde344 at the peak.
 \item
   \textbf{Requests \emph{in flight} ≠ KV-resident sequences.} A request
   in the queue, or one whose prefill is not yet admitted, is ``in
@@ -1598,13 +1597,13 @@ as numbers an architecture decision can be defended on.
 \begin{itemize}
 \tightlist
 \item
-  \textbf{Treating ``5\% concurrency'' as the throughput}. Concurrency
-  is a snapshot of simultaneous users; throughput depends on how long
-  each request takes. 100 concurrent in-flight requests with a 200 s
-  service time yield 0.5 rps, not 10 rps. The binding connection is
-  through request duration (Little's Law). Catch this by always asking
-  ``how long is each request in system?'' before quoting a
-  concurrency-derived throughput.
+  \textbf{Treating the 5\% active-user fraction as a throughput}. An
+  active-user count is people, not requests in flight; the rate depends
+  on how long each request takes. 100 concurrent in-flight requests with
+  a 200 s service time yield 0.5 rps, not 10 rps. The binding connection
+  is through request duration (Little's Law). Ask ``how long is each
+  request in system?'' before quoting a throughput derived from a
+  population.
 \item
   \textbf{Using the \textasciitilde10 s planning round as Little's-law
   W.} The planning round (\textasciitilde10 s) is not the execution
@@ -1708,9 +1707,9 @@ multi-region vs.~single-region.}
   carry only \textasciitilde0.33 MB/token, \textasciitilde8× less (Ch
   7). At 10 concurrent full-context requests the MHA figure is
   \textasciitilde241 GB of KV on top of the 140 GB weights --- 381 GB of
-  the 640 GB pool --- and the pool presses well before concurrency
-  reaches 100 (\textasciitilde17 full-context requests once the
-  \textasciitilde64 GB runtime is reserved: 436 GB ÷ 24.9 GB ≈ 17.5,
+  the 640 GB pool --- and the pool presses well before the active-user
+  population reaches 100 (\textasciitilde17 full-context requests once
+  the \textasciitilde64 GB runtime is reserved: 436 GB ÷ 24.9 GB ≈ 17.5,
   floored to 17 --- the input-only 24.1 GB figure above would give 436 ÷
   24.1 ≈ 18 before the output tokens are counted). That 17-slot ceiling
   is a \textbf{per-host} figure, and its binding limit is
@@ -1854,13 +1853,13 @@ here. The canonical-scenario tags in §4.1--§4.7 do not transfer to the
 rest of the variant.
 
 Using the canonical scenario as a starting point ---
-\textasciitilde2,000 registered users, \textasciitilde5\% concurrency,
-\textasciitilde10 rps, \textasciitilde9,200 input + 300 output tokens
---- the architect projects the enterprise's actual headcount. If the
-company has 5,000 employees and expects 10\% concurrent activity during
-peak Q\&A periods (after a policy rollout), that gives \textbf{500
-active people} --- a \emph{population} measure, \textbf{not} 500
-requests currently occupying the inference service. An arrival rate
+\textasciitilde2,000 registered users, \textasciitilde5\% active-user
+fraction, \textasciitilde10 rps, \textasciitilde9,200 input + 300 output
+tokens --- the architect projects the enterprise's actual headcount. If
+the company has 5,000 employees and expects 10\% concurrent activity
+during peak Q\&A periods (after a policy rollout), that gives
+\textbf{500 active people} --- a \emph{population} measure, \textbf{not}
+500 requests currently occupying the inference service. An arrival rate
 requires its own traffic assumption or observation. Suppose user
 research and demand modeling independently set the busy-period peak to
 \textbf{50 requests/s} (a declared scenario input at this growth scale,
@@ -1900,23 +1899,26 @@ d = load ÷ C, so ⌈(load ÷ C) ÷ (u × ρ)⌉ = ⌈load ÷ (C × u × ρ)⌉ 
 11.305⌉ = 39 working --- one formula under two notations. What is
 \emph{not} the rule is the old shortcut ⌈N ÷ 0.665⌉ on the
 \textbf{rounded} count N = ⌈25.294⌉ = 26: it ceilings the demand twice,
-so for a fractional demand it lands a host high or low --- at the u-only
-screen it reads 38 against the policy's 37, and under case (ii) below 43
-provisioned against 42. Where the screens disagree, the fleet is the
+so for a fractional demand it can only land a host \textbf{high or
+equal}, never low (⌈⌈d⌉/a⌉ ≥ ⌈d/a⌉ for positive a). At the u-only screen
+it reads 38 against the policy's 37, and under case (ii) below 43
+provisioned against 42. The older TOTAL-minus-spare form (working =
+total − 1 off a ceiled total) can instead understate the required
+working fleet. Where the screens disagree, the fleet is the
 \textbf{maximum of all screens} --- KV-residency/service-time,
-prefill-throughput, and policy fleet: the binding constraint wins ---
-and the text states which screen produced the quoted number. The chain
-is therefore 26 full-utilization / 37 u-only / 39 working / 40
-provisioned, each from the unrounded demand. A prefill-throughput
-cross-check from the \hyperref[chap:8]{Chapter 8} model bounds it from below: 50 rps ×
-9,200 input = 460,000 prefill tokens/s ÷ \textasciitilde19,800 tokens/s
-per host (the host's \emph{sustained-planning} prefill rate, 8 ×
-\textasciitilde2,472 tok/s at 35\% MFU --- 8 × 0.989 PFLOPS × 0.35 ÷ 140
-GFLOP/token = 19,780 tok/s per host, i.e.~2,472.5 per GPU, which Ch 8
-\hyperref[tab:8.1]{Table 8-1} prints as \textasciitilde2,472 --- a planning rate, not a
-ceiling: the peak-derived ceiling is \textasciitilde56.5K tok/s; not a
-measured goodput) = \textbf{24 hosts} (460,000 ÷ 19,800 = 23.23, ceiled
-to a whole host). (Do not divide by the \textasciitilde8.5K tok/s
+prefill-throughput, policy fleet --- and the text states which screen
+produced the quoted number. The chain is therefore 26 full-utilization /
+37 u-only / 39 working / 40 provisioned, each from the unrounded demand.
+A prefill-throughput cross-check from the \hyperref[chap:8]{Chapter 8} model bounds it from
+below: 50 rps × 9,200 input = 460,000 prefill tokens/s ÷
+\textasciitilde19,800 tokens/s per host (the host's
+\emph{sustained-planning} prefill rate, 8 × \textasciitilde2,472 tok/s
+at 35\% MFU --- 8 × 0.989 PFLOPS × 0.35 ÷ 140 GFLOP/token = 19,780 tok/s
+per host, i.e.~2,472.5 per GPU, which Ch 8 \hyperref[tab:8.1]{Table 8-1} prints as
+\textasciitilde2,472 --- a planning rate, not a ceiling: the
+peak-derived ceiling is \textasciitilde56.5K tok/s; not a measured
+goodput) = \textbf{24 hosts} (460,000 ÷ 19,800 = 23.23, ceiled to a
+whole host). (Do not divide by the \textasciitilde8.5K tok/s
 single-request prefill rate, 9,200 ÷ 1.08 s --- that is the rate for one
 request monopolizing a host, not a per-host aggregate, and using it here
 would be a unit error.) \textbf{That 24 is the case-(i) linear-only

@@ -210,23 +210,28 @@ embedding = 2 × params × L at a 64-token query (L = 64); the value
 scales linearly with query length, so the model-to-model ratio equals
 the parameter ratio (bge‑large ≈ 3× mpnet). Note: 2 × params × L treats
 the token-embedding table as a per-position matmul; it is a lookup, so
-the proxy overstates compute. The overstatement is larger for MiniLM
-than for mpnet, because MiniLM's table is a larger share of its total
-parameters (\textasciitilde51\%, against \textasciitilde21\% for mpnet).
-Body-parameter ratios are therefore the truer cross-model comparison
-(mpnet/MiniLM ≈7.7× body-only vs 4.8× by total params; the body-only
-figures subtract each model's input-embedding table from the table's
-rounded totals --- \textasciitilde110M − 30,522 × 768 ≈ 86.6M for mpnet
-against \textasciitilde23M − 30,522 × 384 ≈ 11.3M for MiniLM, 86.6 ÷
-11.3 ≈ 7.7). Because the proxy inflates MiniLM's compute more than
-mpnet's, it compresses the ratio: the proxy ratio (4.8×) understates the
-body-only compute ratio (≈7.7×) --- a lower bound, not an upper bound.
-The same caveat governs the two Qwen3‑Embedding rows: their
-\textasciitilde77 and \textasciitilde512 GFLOP are total‑parameter
-proxies, and their token tables are large (151,669 × 1024 ≈ 155M
-parameters for the 0.6B, ≈26\% of its total; 151,665 × 2560 ≈ 388M for
-the 4B), so those two figures overstate encoder compute by a wider
-margin than the sentence‑transformer rows --- compare them on body
+the proxy overstates encoder compute --- an explicitly crude proxy, not
+a rigorous upper bound at any L, since it also omits attention, which
+grows as \textasciitilde L² and dominates at long query lengths. The
+overstatement is larger for MiniLM than for mpnet (\textasciitilde51\%
+vs \textasciitilde21\%). Body-parameter ratios are therefore the truer
+cross-model comparison (mpnet/MiniLM ≈7.7× body-only vs 4.8× by total
+params; the body-only figures subtract each model's input-embedding
+table from the table's rounded totals --- \textasciitilde110M − 30,522 ×
+768 ≈ 86.6M for mpnet against \textasciitilde23M − 30,522 × 384 ≈ 11.3M
+for MiniLM, 86.6 ÷ 11.3 ≈ 7.7). Because the proxy inflates MiniLM's
+compute more than mpnet's, it compresses the ratio: the proxy ratio
+(4.8×) understates the body-only compute ratio (≈7.7×) --- a lower
+bound, not an upper bound. The same caveat governs the two
+Qwen3‑Embedding rows: their \textasciitilde77 and \textasciitilde512
+GFLOP are total‑parameter proxies, and their token tables are large
+(151,669 × 1024 ≈ 155M parameters for the 0.6B; 151,665 × 2560 ≈ 388M
+for the 4B), so those two figures overstate encoder compute too, but not
+by a family‑wide margin: lookup‑table share runs MiniLM
+\textasciitilde51\%, Qwen 0.6B \textasciitilde26\%, mpnet
+\textasciitilde21\%, Qwen 4B \textasciitilde9.7\% (total‑to‑body
+inflation 2.04×, 1.35×, 1.27×, 1.11×) --- the 0.6B above mpnet, the 4B
+below both sentence‑transformer rows. Compare each pair on body
 parameters, and treat every ratio across these rows as a proxy ratio,
 not a measured cost. \mbox{{[}1P{]}}\hspace{0pt}\mbox{{[}DERIVED{]}}}
 
@@ -237,10 +242,12 @@ documented properties (HF \texttt{Qwen/Qwen3-Embedding-0.6B} and
 not as a recommendation, and nothing in Table 5‑1 measures retrieval
 quality. Before either displaces a baseline, run one fixed protocol on
 the target corpus: the same chunk set and a frozen query set split into
-dev and test, scored by recall@k (k = 10, 50) and nDCG@10, with p95
-encode latency at the production batch size and the full index memory at
-the chosen truncation dimension --- the raw vector payload of §5.3.1 is
-a floor, not the index. Score each candidate twice, single‑stage ANN and
+dev and test, scored by recall@k (k = 10, 50) and nDCG@10 (with
+instruction/pooling/normalization settings, truncation and index
+configuration held as explicit controlled variables), with p95 encode
+latency at the production batch size and the full index memory at the
+chosen truncation dimension --- the raw vector payload of §5.3.1 is a
+floor, not the index. Score each candidate twice, single‑stage ANN and
 two‑stage ANN plus a shared reranker, because a stronger first stage can
 lose its advantage once reranking equalizes the top of the list. The
 \textasciitilde77 and \textasciitilde512 GFLOP proxies state what each
@@ -288,9 +295,9 @@ incremental per‑request compute cost of the 768‑dim (all‑mpnet) vs
 384‑dim (MiniLM) embedding models --- a cross‑model difference, not a
 dim‑only sweep --- is \textasciitilde11.1 GFLOP per 64‑token query (2 ×
 params × L: 14.08 − 2.94 GFLOP, the Table 5‑1 embedding table's own
-rows). This figure is the mpnet‑minus‑MiniLM delta, not either model's
-absolute per‑embedding cost (2.94 GFLOP for MiniLM, 14.08 GFLOP for
-mpnet at a 64‑token query); the within‑family dim‑sweep claim --- a
+proxy rows). This figure is the mpnet‑minus‑MiniLM delta, not either
+model's absolute per‑embedding cost (2.94 GFLOP for MiniLM, 14.08 GFLOP
+for mpnet at a 64‑token query); the within‑family dim‑sweep claim --- a
 384‑dim variant of one family halving index storage at
 \textasciitilde unchanged encoder compute --- is a separate experiment,
 stated in §5.3.1's first \mbox{{[}HYPOTHESIS{]}} bullet and not part of this

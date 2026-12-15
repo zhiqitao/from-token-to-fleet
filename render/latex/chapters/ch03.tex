@@ -306,17 +306,21 @@ Qwen4‑35B‑A3B (released 2026‑12‑04; HF \texttt{Qwen/Qwen4-35B-A3B} card
 at pinned revision \texttt{c93e56b}, retrieved 2026‑12‑13) reports 35B
 total with 3B activated, \emph{plus} a 20B n‑gram embedding table and a
 2B MTP draft module --- so the Mixtral‑style two‑line total/active pair
-is not enough: the 35B expert set sizes residency, the 3B routed set
-sizes per‑token compute, the 20B n‑gram table is lookup‑only (memory and
-transfer, no per‑token matmul), and the 2B MTP head is draft weights
-that change decode accounting without changing the per-token
-forward-pass arithmetic this section derives. Its 40 layers are 10 × (3
-× Gated DeltaNet → MoE, 1 × Qwen Sparse Attention → MoE), so even the KV
+is not enough: the 35B main-model total inventory sets weight residency;
+the 3B activated-per-token count sets compute; the 20B n‑gram table is
+lookup‑only (memory and transfer, no per‑token matmul); and the 2B MTP
+head is draft weights that change decode accounting without changing the
+per-token forward-pass arithmetic this section derives. Do not equate
+the total with an expert-only inventory, or the activated count with
+routed-only compute: the vendor's own denominators are unresolved
+(Appendix A December supplement, p.~532). Its 40 layers are 10 × (3 ×
+Gated DeltaNet → MoE, 1 × Qwen Sparse Attention → MoE), so even the KV
 line splits by layer type rather than following one attention shape. For
 that hybrid‑attention arithmetic, and for the same n‑gram/MTP inventory
-split on Qwen3.8‑Flash‑Next, see Appendix A §A.5 --- this chapter keeps
-to the parameter‑counting lesson, and the vendor benchmark tables are
-not repeated here.
+split on Qwen3.8‑Flash‑Next, see Appendix A §A.5 and its December
+supplement (\texttt{v20260913+erratum-20261213}, p.~530) --- this
+chapter keeps to the parameter‑counting lesson, and the vendor benchmark
+tables are not repeated here.
 
 \subsection{Why MoE saves compute but not KV cache
 memory}\label{why-moe-saves-compute-but-not-kv-cache-memory}
@@ -638,7 +642,15 @@ geometries, where a 100-layer, 12,288-hidden model at FP16 gives
 the reader learns the framework on the hardest memory case within that
 geometry and then relaxes it. It is a deliberate teaching
 simplification, not a claim that in 2026 an enterprise RAG fleet really
-runs on dense 70B.
+runs on dense 70B. One contemporary release keeps the
+width-versus-KV-constant distinction concrete: \textbf{Mistral Medium
+3.5 128B} is a dense 128B model with \texttt{hidden\_size\ =\ 12288} and
+88 layers, but only 8 KV heads of head\_dim 128, so its per-token KV is
+2 × 88 × 8 × 128 × 2 B = 360,448 B ≈ 0.36 MB/token --- a wide model
+whose 96-query-to-8-KV ratio keeps the constant near Apertus's, not near
+the \textasciitilde4.9 MB full-MHA value for that width
+(\mbox{{[}1P{]}}\hspace{0pt}\mbox{{[}FACT{]}} for the released configuration geometry,
+\mbox{{[}1P{]}}\hspace{0pt}\mbox{{[}DERIVED{]}} for the storage; registry E-08).
 
 \textbf{One verified 2026 transfer: Qwen3.8-Flash-Next.} The model card
 \mbox{{[}1P{]}}\hspace{0pt}\mbox{{[}FACT{]}} (source: model card HF Qwen/Qwen3.8-Flash-Next,
@@ -690,9 +702,12 @@ Stepping through this book's own arithmetic:
   checkpoint in the same family). \hyperref[chap:7]{Chapter 7} works a configuration-backed
   version of exactly this two-term budget --- Qwen3.8-27B's 16
   full-attention layers priced separately from its 48 Gated DeltaNet
-  layers --- into its own history-state arithmetic (§7.3), so we do not
-  re-derive it here. The framework question (``does it fit?'') is
-  unchanged; the \emph{function} plugged in for KV is not the dense one.
+  layers, 65,536 B of raw KV per cached token, held apart from the
+  recurrent state, the vision tower, any multi-token-prediction (MTP)
+  head a speculative-decoding build adds, and runtime buffers --- into
+  its own history-state arithmetic (§7.3), so we do not re-derive it
+  here. The framework question (``does it fit?'') is unchanged; the
+  \emph{function} plugged in for KV is not the dense one.
 \item
   \textbf{Compute} (Ch 8): active-parameter FLOPs drop to
   \textasciitilde2 ×6B per token, but the QSA/GDN layers ride different

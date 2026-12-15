@@ -10,19 +10,27 @@ Row 1 Requirement, Row 2 Workload, Row 3 Model, Row 4 Compute & memory,
 Row 5 Architecture implication, Row 6 Decision record, Row 7 Validation &
 operations, Row 8 Economics, reliability & recovery.
 
+Every value carries the book's three-axis evidence label: provenance (`[1P]`
+first-party, `[canonical scenario]` the book's own workload, `[2°]` reputable
+secondary, `[LAB]` home-lab, `[ILLUSTRATIVE]` worked-example); epistemic status
+(FACT / DERIVED / ASSUMPTION / HYPOTHESIS / UNRESOLVED); and measurement status —
+the third, orthogonal axis — ANALYTICAL / SCENARIO-DERIVED / MODELED / MEASURED /
+UNMEASURED. `[ILLUSTRATIVE]` is a provenance tag only and is never a measurement
+status; a canonical-scenario value reports SCENARIO-DERIVED on Axis 3.
+
 | row | field | answer | evidence / source |
 |---|---|---|---|
 | 1 | Business objective |  |  |
 | 1 | Constraints (privacy, region, ops, budget) |  |  |
 | 2 | Registered users (or seats) |  |  |
 | 2 | Active-user fraction (% of registered) |  |  |
-| 2 | Offered request rate (avg/peak, rps) |  |  |
-| 2 | Average request rate λ_offered (rps) |  |  |
-| 2 | Peak request rate λ_offered,peak (rps) |  |  |
-| 2 | Admitted request rate λ_admitted (rps) |  |  |
-| 2 | Mean KV-residency duration W (s) |  |  |
-| 2 | Reservation policy (full-context / dynamic) |  |  |
-| 2 | Derived concurrency (λ_admitted·W, requests in flight) |  |  |
+| 2 | Average offered request rate λ_offered (rps) |  |  |
+| 2 | Peak offered request rate λ_offered,peak (rps) |  |  |
+| 2 | Average admitted request rate λ_admitted (rps) |  |  |
+| 2 | Peak admitted request rate λ_admitted,peak (rps) |  |  |
+| 2 | Mean KV-residency duration W (s; measured from a trace) |  |  |
+| 2 | Reservation mode and geometry (full-context / paged; block size, per-rank shard) |  |  |
+| 2 | Mean KV-resident occupancy (λ_admitted·W, requests holding a KV block) |  |  |
 | 2 | Input tokens / request |  |  |
 | 2 | Output tokens / request |  |  |
 | 2 | TTFT budget / SLO |  |  |
@@ -30,9 +38,8 @@ operations, Row 8 Economics, reliability & recovery.
 | 3 | Model class (dense / MoE, total params) |  |  |
 | 3 | Active params / token |  |  |
 | 3 | Weight precision; bytes/param |  |  |
-| 3 | Weight residency |  |  |
 | 3 | KV precision; KV per token |  |  |
-| 3 | KV residency (weights + KV) |  |  |
+| 3 | Allocated KV / Weights / Runtime reserves (GB, per-rank memory fit) |  |  |
 | 4 | FLOPs / token (prefill, decode) |  |  |
 | 4 | Arithmetic intensity (FLOP/byte) |  |  |
 | 4 | Ridge point of the hardware |  |  |
@@ -61,7 +68,15 @@ operations, Row 8 Economics, reliability & recovery.
 | 8 | ADR reference (which decision record / date) |  |  |
 
 Row 2 notes: the *offered* rate is demand at the edge; the *admitted* rate is
-what the host actually accepts — the two are equal only while nothing is queued
-or shed. `W` is the mean KV-holding time in seconds, and Little's law takes that
-mean, never a p95/p99. The reservation policy records whether a KV slot is held
-for the whole context or taken dynamically as the request runs.
+what the host actually accepts — in stable flow the two can be equal even with a
+nonempty queue (queue growth is not a rate difference); instantaneous admissions
+may differ. `W` is the mean KV-holding time in seconds, and Little's law takes that
+mean, never a p95/p99. The reservation row records both the mode (full-context or
+paged) and the KV geometry that sets bytes per token — block size, per-rank shard,
+and layers × KV-heads × head-dim × KV precision; `W` is recorded only from a
+measured residency time, not a chosen one.
+
+Row 3 notes: allocated KV, weights and runtime reserves (CUDA graphs, workspace,
+fragmentation) are recorded together as one per-rank figure, because only their sum
+against HBM per GPU answers whether a rank fits; the Row 2 reservation mode and
+geometry set how much KV must be reserved before a request can be admitted.

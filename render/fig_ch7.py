@@ -10,7 +10,7 @@ from matplotlib.patches import FancyArrowPatch
 # ---- fig-07-0701: KV cache size vs context length (70B-class) ----
 ctx = np.array([1, 4, 9.5, 32, 128])  # K tokens
 # canonical (Ch. 7, Table 7-1): full-MHA teaching bound 2.62 MB/token ~2.5 MB/token
-# real LLaMA-2-70B-class GQA (8 KV heads): 2*80*8*128*2 B = 0.33 MB/token (8x smaller)
+# real conventional GQA-8 70B (Apertus 1.5 70B, 8 KV heads): 2*80*8*128*2 B = 0.33 MB/token (8x smaller)
 # FP8 = raw tensor byte-halving (exactly 50% of BF16): 2,621,440/2 = 1,310,720 B = 1.31 MB/tok.
 # (The vLLM "54%" figure is a decode-inter-token-latency slope ratio, NOT a memory footprint.)
 kv_fp16 = 2.62144 * ctx   # GB  (full-MHA FP16 bound; 2.62144 GB per 1K tokens = 2.62 MB/token)

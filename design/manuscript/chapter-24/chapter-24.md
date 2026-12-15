@@ -182,9 +182,9 @@ All six items below are **unresolved (evidence pending)** — each is an open qu
 
 | Metric | Cycle 1 | Cycle 2 | Cycle 3 | Target |
 |---|---|---|---|---|
-| PIES | 217 | 143 | 138 | < 150 |
-| Poisoned-hit rate | 0.006 | 0.003 | 0.0025 | < 0.003 |
-| Guardrail-trigger rate | 7.8 | 5.4 | 4.1 | < 5 |
-| False-positive rate | 3.1 | 2.4 | 1.3 | < 1.5 |
-| Tool-use exploit rate | 0.61 | 0.44 | 0.32 | < 0.5 |
-| Red-team win rate | 8% | 3.5% | 1.2% | → 0 |
+| PIES (count of bypassed classes) | 217 | 143 | 138 | < 150 |
+| Poisoned-hit (fraction per retrieval query) | 0.006 | 0.003 | 0.0025 | < 0.003 |
+| Guardrail-trigger rate (per 1,000 queries) | 7.8 | 5.4 | 4.1 | < 5 |
+| False-positive share (% of interventions) | 3.1 | 2.4 | 1.3 | < 1.5 |
+| Tool-use exploit rate (% of probes) | 0.61 | 0.44 | 0.32 | < 0.5 |
+| Red-team win rate (%) | 8% | 3.5% | 1.2% | → 0 |

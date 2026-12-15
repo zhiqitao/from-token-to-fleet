@@ -377,25 +377,33 @@ KV pool is
 \[\mathrm{E}[L_{KV}] = \lambda_\mathrm{admitted} \times \mathrm{E}[W_{KV\text{-}resident}]\]
 
 where \(\lambda_\mathrm{admitted}\) is the rate the host actually
-\emph{admits} (equal to the arrival rate only while nothing is being
-shed or queued) and \(\mathrm{E}[W_{KV\text{-}resident}]\) is the
-\textbf{mean} KV-holding time --- a mean, never a percentile (tail rule
-below). Memory is then sized from that population by cache geometry and
-policy: slots per host = ⌊usable KV pool ÷ per-request KV at the sizing
-context⌋ (436 GB ÷ 24.9 GB ≈ 17.5 → whole-context floor 17 at T=0), then
-adjusted for the \textbf{rank/replication layout} (tensor-parallel rank
-count, and whether KV is sharded across ranks or replicated) and the
+\emph{admits} (in stable flow its long-run value can equal the offered
+rate even with a nonempty queue --- queue growth is not a rate
+difference --- though instantaneous admissions may differ) and
+\(\mathrm{E}[W_{KV\text{-}resident}]\) is the \textbf{mean} KV-holding
+time --- a mean, never a percentile (tail rule below). Memory is then
+sized from that population by cache geometry and policy: slots per host
+= ⌊usable KV pool ÷ per-request KV at the sizing context⌋ (436 GB ÷ 24.9
+GB ≈ 17.5 → whole-context floor 17 at T=0), then adjusted for the
+\textbf{rank/replication layout} (tensor-parallel rank count, and
+whether KV is sharded across ranks or replicated) and the
 \textbf{admission policy} (whole-context admission with no fractional
 slots; a prefix-cache hit or a pre-reserved block changes the effective
 holding time, not the byte geometry). The \textbf{deployable host count
-is the maximum of two requirements} --- (i) the \emph{capacity}
-requirement ⌈λ·E{[}W\_KV-resident{]}/(C·u·ρ)⌉ and (ii) the
-\emph{tail-latency} requirement N\_SLO that holds p95/p99 TTFT, TPOT and
-success rate under concurrent arrival (unmeasured here; \hyperref[chap:14]{Chapter 14}) ---
-never the capacity screen alone. (The ρ = 0.95 scheduling/efficiency
-factor is the independent multiplier defined in \hyperref[tab:17.1]{Table 17-1}; the
-ρ-omitted ⌈λ·E{[}W\_KV-resident{]}/(C·u)⌉ is the ρ = 1 u-only comparison
-screen.)
+is a max over every capacity screen, then a measurement gate} ---
+\(N_\text{work} \ge \max(N_{KV}, N_\text{joint-compute}, N_\text{joint-bandwidth}, N_\text{other})\),
+with
+\(N_{KV} = \lceil \lambda\,\mathrm{E}[W_{KV\text{-}resident}]/(C u \rho) \rceil\);
+\(N_\text{work}\) must \textbf{additionally} pass measured
+quality-qualified SLO-goodput and recovery gates (p95 TTFT/TPOT, success
+rate, N−1 failover --- \hyperref[chap:14]{Chapter 14}), and only then
+\(N_\text{provisioned} = N_\text{work} + N_\text{reserve}\). Never the
+KV capacity screen alone, and never a \texttt{max} that omits the
+compute and bandwidth terms: \textbf{N\_joint\_compute/bandwidth
+unevaluated --- analytical max does not prove deployable}. (The ρ = 0.95
+scheduling/efficiency factor is the independent multiplier defined in
+\hyperref[tab:17.1]{Table 17-1}; the ρ-omitted ⌈λ·E{[}W\_KV-resident{]}/(C·u)⌉ is the ρ = 1
+u-only comparison screen.)
 
 \textbf{Which one drives KV residency?} Only the KV-resident population
 \(\mathrm{E}[L_{KV}] = \lambda_\mathrm{admitted} \times \mathrm{E}[W_{KV\text{-}resident}]\)
@@ -424,9 +432,9 @@ KV formula takes λ\_admitted × E{[}W\_KV-resident{]} and nothing else.
 Little's Law is a \emph{mean} relation, E\mbox{{[}L{]}} = λ·E\mbox{{[}W{]}}; pairing a
 mean λ with a p95 W mixes moments and yields a number that is neither a
 mean population nor a percentile one. Tail percentiles enter as a
-\emph{separate} stochastic constraint --- the N\_SLO tail-latency
-requirement above, and the p95/p99 measurement gates of \hyperref[chap:14]{Chapter 14} ---
-never as the W inside λ·W.
+\emph{separate} stochastic constraint --- the SLO-goodput/tail-latency
+gate above, and the p95/p99 measurement gates of \hyperref[chap:14]{Chapter 14} --- never as
+the W inside λ·W.
 
 If the peak traffic λ\_peak = 40 rps, Little's Law gives the number of
 requests \emph{in flight} as λ\_peak × W, where \textbf{W must be the
@@ -571,12 +579,12 @@ At the canonical peak:
   (⌈21.81⌉, full-square conservative). Under case (ii) the compute
   screen \textbf{binds above} the KV screen, so the capacity floor is
   \textbf{max(KV, compute) = 22 hosts} (marginal; the joint
-  prefill+decode FLOP/HBM screen is separate, §17.4.2) --- and at the
-  70\% × 95\% + N−1 policy \textbf{⌈21.81/0.665⌉ + 1 = 34 hosts} under
-  case (ii) versus \textbf{32} for KV-only (⌈344/11.305⌉ + 1).
-  \textbf{19 / 21 / 22 / 32 / 34 are illustrative screens under their
-  stated FLOP-counting case and 35\% MFU --- NOT measured SLO-goodput.}
-  They match the throughput/latency analysis of \hyperref[chap:20]{Chapter 20}.
+  prefill+decode FLOP/HBM screen is separate and unevaluated, §17.4.2)
+  --- and at the 70\% × 95\% + N−1 policy \textbf{⌈21.81/0.665⌉ + 1 = 34
+  hosts} under case (ii) versus \textbf{32} for KV-only (⌈344/11.305⌉ +
+  1). \textbf{19 / 21 / 22 / 32 / 34 are illustrative screens under
+  their stated FLOP-counting case and 35\% MFU --- NOT measured
+  SLO-goodput.} They match the throughput/latency analysis of \hyperref[chap:20]{Chapter 20}.
 \item
   \textbf{The 25 ms/token in W is the TPOT \emph{budget}, not a measured
   per-step time.} The weights-only decode-bandwidth floor for the
@@ -586,31 +594,34 @@ At the canonical peak:
   canonical B = 17 a step reads ≈ 563 GB and takes ≈ 563 GB ÷ 26.8 TB/s
   ≈ 21 ms/step --- about 4× the weights-only floor. At \textasciitilde21
   ms/step an ideal, well-tuned decode sits at \textasciitilde84\% of the
-  25 ms budget, not well under it; any inefficiency pushes the step past
-  the budget. Decode-leg feasibility at the canonical peak load, stated
-  at the one B = 17 operating point: a step takes ≈21 ms and emits 17
-  tokens, so one host tops out at ≈17 ÷ 0.021 ≈ \textbf{810 output
-  tok/s} --- far short of the 12,000 tok/s the peak demands, i.e.~≈15
-  hosts' worth. Per output token at B = 17 that traffic is 140/17 ≈ 8.2
-  GB of weights plus the ≈24.9 GB KV re-read ≈ 33.1 GB, so 12,000 tok/s
-  costs ≈ \textbf{398 TB/s} of aggregate HBM traffic --- ≈15× the 26.8
-  TB/s one host can feed; the peak decode demand cannot land on one host
-  and spreads across the fleet's KV-resident slots. The fleet number
-  above therefore uses the 25 ms budget pole of the service time --- a
-  tighter internal sizing target, not the least-favourable pole: the
-  canonical SLO pole is 40 ms/token (Ch 15 §1), and it is in the band
-  below. The sensitivity band, holding prefill at 1.08 s and 300 output
-  tokens: at the weights-only floor 5.2 ms/step (B → 0, no KV reads) W ≈
-  2.6 s (in-flight ≈ 106, \textasciitilde7 hosts at full util); at the
-  KV-inclusive floor \textasciitilde21 ms/step (B = 17) W ≈ 7.4 s
-  (in-flight ≈ 295, \textasciitilde18 hosts); at the 25 ms budget W ≈
-  8.6 s (in-flight ≈ 344, \textasciitilde21 hosts); at the 40 ms TPOT
-  SLO pole W ≈ 13.1 s (in-flight ≈ 523, \textasciitilde31 hosts on the
-  KV screen). Sizing at the 25 ms budget is a tighter internal target
-  than the 40 ms SLO pole, so name the sizing pole once and state it
-  once: sizing at the SLO pole gives \textasciitilde31 hosts, and a
-  measured per-step time from a \hyperref[chap:14]{Chapter 14} benchmark should replace the
-  model before committing hardware.
+  25 ms budget, not well under it; overhead (TP collectives, kernel
+  inefficiency, sampling, scheduling) consumes the \textasciitilde16\%
+  bandwidth margin before it pushes the step past the budget --- the
+  margin is thin, not absent. Decode-leg feasibility at the canonical
+  peak load, stated at the one B = 17 operating point: a step takes ≈21
+  ms and emits 17 tokens, so one host tops out at ≈17 ÷ 0.021 ≈
+  \textbf{810 output tok/s} --- far short of the 12,000 tok/s the peak
+  demands, i.e.~≈15 hosts' worth. Per output token at B = 17 that
+  traffic is 140/17 ≈ 8.2 GB of weights plus the ≈24.9 GB KV re-read ≈
+  33.1 GB, so 12,000 tok/s costs ≈ \textbf{398 TB/s} of aggregate HBM
+  traffic --- ≈15× the 26.8 TB/s one host can feed; the peak decode
+  demand cannot land on one host and spreads across the fleet's
+  KV-resident slots. The fleet number above therefore uses the 25 ms
+  budget pole of the service time --- a tighter internal sizing target,
+  not the least-favourable pole: the canonical SLO pole is 40 ms/token
+  (Ch 15 §1), and it is in the band below. The sensitivity band, holding
+  prefill at 1.08 s and 300 output tokens: at the weights-only floor 5.2
+  ms/step (B → 0, no KV reads) W ≈ 2.6 s (in-flight ≈ 106,
+  \textasciitilde7 hosts at full util); at the KV-inclusive floor
+  \textasciitilde21 ms/step (B = 17) W ≈ 7.4 s (in-flight ≈ 295,
+  \textasciitilde18 hosts); at the 25 ms budget W ≈ 8.6 s (in-flight ≈
+  344, \textasciitilde21 hosts); at the 40 ms TPOT SLO pole W ≈ 13.1 s
+  (in-flight ≈ 523, \textasciitilde31 hosts on the KV screen). Sizing at
+  the 25 ms budget is a tighter internal target than the 40 ms SLO pole,
+  so name the sizing pole once and state it once: sizing at the SLO pole
+  gives \textasciitilde31 hosts, and a measured per-step time from a
+  \hyperref[chap:14]{Chapter 14} benchmark should replace the model before committing
+  hardware.
 \item
   Switching to FP8 KV (κ ≈ 1.31 MB/token, raw byte-halving --- 50\% of
   FP16, C ≈ 35.0 at T=0; conservative integer floor 35) raises per-host
@@ -748,17 +759,22 @@ so their demands add rather than alternate:
 with \(F\) the per-request FLOP of each phase and \(P_\text{eff}\) the
 sustained per-host FLOP/s after \(u\) and \(\rho\) ---
 workload-dependent, hence measured. The bandwidth screen must carry both
-phases' memory traffic as well. Stronger than the
-\(\max(\text{KV}, \text{compute})\) screen --- which is a
-\emph{marginal} screen, since it checks each phase against its own
-ceiling and never checks the sum --- but necessary only: SLO feasibility
-still needs a benchmark at the target p95.
+phases' memory traffic as well. This is stronger than the
+\(\max(\text{KV}, \text{compute})\) marginal screen --- which checks
+each phase against its own ceiling and never checks the sum --- but
+stronger only in the compute dimension, since it does not contain the
+KV-residency screen. Necessary only: SLO feasibility still needs a
+benchmark at the target p95.
 
 \textbf{These per-phase screens are marginal screens only; the joint
-constraint above subsumes them and must be checked separately.} A host
-can pass the KV screen and the prefill screen on their own and still
-fail the joint inequality, because colocated prefill and decode add
-their FLOP demand and their HBM traffic on the same hardware.
+constraint above partially subsumes them: it subsumes the prefill-only
+FLOP inequality under a shared envelope; KV residency remains an
+independent capacity constraint that a compute-feasible solution can
+still violate.} A host can pass the KV screen and the prefill screen on
+their own and still fail the joint inequality, because colocated prefill
+and decode add their FLOP demand and their HBM traffic on the same
+hardware --- and conversely, a joint-feasible host can still fail the KV
+screen.
 
 Therefore the \textasciitilde2.0 req/s/host figure is a
 \textbf{KV-slot-based analytical UPPER bound on admitted request
@@ -785,7 +801,9 @@ screen's counts, unchanged. Under case (i) the prefill leg leaves
 screen --- at the 70\% × 95\% policy the screens resolve as: case (i)
 does not bind (29 vs the 31-host KV policy screen), case (iii) ties it
 (32), case (ii) binds (34) --- marginal, the §17.4.2 joint screen
-separate; all three in \hyperref[tab:17.1]{Table 17-1}.
+separate; all three in \hyperref[tab:17.1]{Table 17-1}. \textbf{N\_joint\_compute/bandwidth
+unevaluated --- analytical max does not prove deployable}: these are
+analytical screens, not a deployable count.
 
 \subsection{Load‑balancer overhead
 factor}\label{loadbalancer-overhead-factor}
@@ -1462,12 +1480,16 @@ measurements. \textbf{Planning-bound caveat:} these host counts are
 \textbf{lower bounds on the host count that derive from the
 KV-slot-based analytical UPPER bound on the per-host completion rate}
 (the KV screen is satisfied once N ≥ λ·W/(C·u·ρ); below that the fleet
-is over the KV ceiling); the deployable fleet is the \textbf{maximum} of
-that capacity requirement and the measured tail-latency (N\_SLO)
-requirement, not the capacity screen alone. \textbf{No p95/p99 guarantee
-is established.} Service time, tail latency, SLO-goodput, and failover
-must be measured on the target deployment (\hyperref[chap:14]{Chapter 14}) before any count
-is treated as validated. \textbf{Scope of this matrix:} it is the
+is over the KV ceiling); the deployable fleet satisfies
+\(N_\text{work} \ge \max(N_{KV}, N_\text{joint-compute}, N_\text{joint-bandwidth}, N_\text{other})\)
+and must additionally pass measured quality-qualified SLO-goodput and
+recovery gates, with
+\(N_\text{provisioned} = N_\text{work} + N_\text{reserve}\) --- the
+joint compute/bandwidth terms are unevaluated here, so the analytical
+max does not prove deployable. \textbf{No p95/p99 guarantee is
+established.} Service time, tail latency, SLO-goodput, and failover must
+be measured on the target deployment (\hyperref[chap:14]{Chapter 14}) before any count is
+treated as validated. \textbf{Scope of this matrix:} it is the
 \textbf{KV-residency screen only}. The independent prefill compute
 screen (Ch. 8, 35\% MFU) is a separate named screen --- at the 40-rps
 peak \textbf{19 hosts under case (i)} (linear-only), \textbf{21 under

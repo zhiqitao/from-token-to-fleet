@@ -128,13 +128,13 @@ KV --- \textasciitilde4.7 hosts' worth of the 436 GB per-host KV budget,
 so the \textasciitilde6-host KV/service-time screen --- and at the 40
 rps peak, \textasciitilde344 in-flight requests,
 i.e.~\textasciitilde8,256 GB of KV and \textasciitilde21 hosts (40 rps ×
-8.6 s ÷ 17 slots). For candidate (c), 86 × \textasciitilde1.24 GB ≈ 106
-GB of KV exceeds one card's \textasciitilde58 GB KV capacity, so it
-needs \textasciitilde2 cards at average concurrency and ⌈344/46⌉ = 8 at
-peak (46 KV slots per card at the 9.5K max context: 58 GB ÷ 1.235 GB;
-colocated). The memory gate is the workload check: a ``fits memory''
-claim in this chapter means single-request residency unless a host or
-card count is given.
+8.6 s ÷ 17 slots). For candidate (c), 86 × 1.245184 GB ≈ 107.09 GB of KV
+exceeds one card's \textasciitilde58 GB KV capacity, so it needs
+\textasciitilde2 cards at average concurrency (⌈86 ÷ 46⌉ = 2) and ⌈344 ÷
+46⌉ = 8 at peak (46 KV slots per card at the 9.5K max context: 58 GB ÷
+1.245184 GB = 46.58; colocated). The memory gate is the workload check:
+a ``fits memory'' claim in this chapter means single-request residency
+unless a host or card count is given.
 
 Each candidate satisfies the three gates to a different degree.
 
@@ -231,26 +231,35 @@ same host's resources: the prefill pool runs compute-bound at the same
 \emph{bandwidth-bound} on the 300 output tokens --- bandwidth-bound in
 the roofline sense, not HBM-saturated: at the canonical 8×H100 TP=8
 decode point the sharded weight read is \textasciitilde0.70 TB/s per GPU
-against a 3.35 TB/s HBM ceiling, \textasciitilde21--25\% achieved HBM
-(weight read only; full-context KV adds \textasciitilde2.52 TB/s per GPU
-for \textasciitilde96\% total HBM, Ch 6), and the 25 ms TPOT is a
-latency budget, not a saturation point --- and KV crosses between them.
-That transfer is a sized quantity, not a detail: 24.9 GB per request at
-10 rps average is \textasciitilde249 GB/s, and at 40 rps peak
-\textasciitilde996 GB/s, roughly twenty 400G ports on the KV-transfer
-fabric. On a 200 GB/s link the transfer alone costs \textasciitilde125
-ms of the 1.2 s TTFT budget, which is why the fabric is part of the
-architecture rather than an accessory.
+against a 3.35 TB/s HBM ceiling, \textasciitilde21\% achieved HBM on the
+weight read alone; with the full-context KV re-read the 17-sequence step
+reads \textasciitilde0.70 + 2.12 = \textasciitilde2.82 TB/s per GPU,
+\textbf{\textasciitilde84\% of the 3.35 TB/s ceiling at the 25 ms step}
+(Ch 6), so the step's real headroom is \textasciitilde16\%, not the
+\textasciitilde79\% the weights-only read implies --- the 25 ms TPOT is
+a latency budget, not a saturation point --- and KV crosses between
+them. That transfer is a sized quantity, not a detail: 24.9 GB per
+request --- the conservative 9,500-token final-reservation envelope; the
+raw 9,200-token prompt payload is 24.12 GB --- at 10 rps average is
+\textasciitilde249 GB/s and at 40 rps peak \textasciitilde996 GB/s
+(\textasciitilde241 / \textasciitilde965 GB/s on the raw payload),
+roughly twenty 400G ports on the KV-transfer fabric. On a 200 GB/s link
+the transfer alone costs \textasciitilde125 ms of the 1.2 s TTFT budget,
+which is why the fabric is part of the architecture rather than an
+accessory.
 
 The decode screen closes the half of the throughput gate that §12.4 asks
 for. At 17 in-flight slots per host and a 25 ms TPOT, one decode host
-delivers 17 ÷ 0.025 ≈ 680 tok/s (under 8-way TP the weight read is 140 ÷
-(8 × 3.35) ≈ 5.2 ms/step; with full-context KV the 17-sequence step
-floor is (140 + 17 × 24.9) ÷ 26.8 ≈ 21 ms --- 5.2 weights + 15.8 KV +
-\textasciitilde4 --- inside 25 ms), so the 3K tok/s average needs
-\textasciitilde5 decode hosts and the 12K tok/s peak \textasciitilde18.
-Both sit below the prefill pool's \textasciitilde19 peak \emph{compute}
-screen (far above its \textasciitilde3-host transient-KV screen, \hyperref[tab:12.2]{Table 12-2}), so \textbf{decode does not bind}; prefill compute does.
+targets 17 ÷ 0.025 ≈ 680 tok/s --- conditional on actually achieving the
+25 ms step, which is why the floor is stated next (under 8-way TP the
+weight read is 140 ÷ (8 × 3.35) ≈ 5.22 ms/step; with full-context KV the
+17-sequence step floor is (140 + 17 × 24.9) ÷ 26.8 ≈ 21.02 ms = 5.22 ms
+weights + 15.80 ms KV, leaving 3.98 ms of the 25 ms budget), so the 3K
+tok/s average needs \textasciitilde5 decode hosts and the 12K tok/s peak
+\textasciitilde18. Both sit below the prefill pool's \textasciitilde19
+peak \emph{compute} screen (far above its \textasciitilde3-host
+transient-KV screen, \hyperref[tab:12.2]{Table 12-2}), so \textbf{decode does not bind};
+prefill compute does.
 
 Crucially, P/D disaggregation does \textbf{not} raise the per-host
 prefill \emph{ceiling} (it may raise achieved prefill by removing
@@ -275,28 +284,36 @@ the workload's output-to-input balance (longer outputs push it past 2×,
 shorter outputs toward 1×). SLO: the split targets TTFT, since decode no
 longer queues behind prefill, but that gain is unmeasured at these pool
 sizes (Chs 14--17). Quality: both pools serve the same 70B weights, so
-(b) inherits (a)'s reference quality by construction; the absolute
-requirement still needs the Ch 14 capability screen. Economics: the
-two-pool baseline plus the KV-transfer fabric, and \textasciitilde1.8×
-the monolithic host count at peak; it is the right architecture \emph{at
-scale}, not a two-host answer to the canonical case.
+(b) matches (a)'s \emph{reference point} by construction --- not a
+measured pass; the customer's quality screen is unrun (Ch 14).
+Economics: the two-pool baseline plus the KV-transfer fabric, and
+\textasciitilde1.8× the monolithic host count at peak; it is the right
+architecture \emph{at scale} (analytical screen; unmeasured candidate),
+not a two-host answer to the canonical case.
 
 \textbf{Candidate (c): KV-quantized smaller host.}\\
 We downgrade to a 7B-class model (7B × 2 bytes = 14 GB weights) with KV
 cache quantized to 4-bit. The per-token KV depends on the model's own
 attention shape (layers × KV-heads × head dim × bytes, \hyperref[chap:7]{Chapter 7}), NOT
 the 70B's constant: a typical 32-layer, 4096-hidden, full-MHA 7B carries
-\textasciitilde0.52 MB/token FP16, so \textasciitilde0.13 MB/token at
-4-bit → \textasciitilde1.2 GB for the 9.2K context (vs the
-\textasciitilde6 GB that comes from naively reusing the 70B's 2.62
-MB/token ÷ 4). Total residency: 14 GB + \textasciitilde1.2 GB ≈
-\textbf{\textasciitilde15 GB}, which is a single-request fit on one H100
-(80 GB) --- but the workload's KV population is not: \textasciitilde86
-in-flight requests × \textasciitilde1.24 GB ≈ 106 GB of KV exceeds one
-card's \textasciitilde58 GB KV capacity, so the memory gate closes at
-\textasciitilde2 cards at average concurrency and ⌈344 ÷ 46⌉ =
-\textbf{8} at peak (46 slots per card; 7 if only the decode-resident
-population is counted). The trade-off is a quality question, and here we
+2 × 32 × 4,096 × 2 B = 524,288 B/token FP16 (0.524288 MB), so 2 × 32 ×
+4,096 × 0.5 B = \textbf{131,072 B/token} at 4-bit (0.131072 MB) →
+\textbf{1.20586 GB} at the 9.2K canonical context (9,200 × 131,072 B =
+1,205,862,400 B) and \textbf{1.245184 GB} at the 9.5K max context (9,500
+× 131,072 B = 1,245,184,000 B) (vs the \textasciitilde6 GB that comes
+from naively reusing the 70B's 2.62 MB/token ÷ 4). Those are \emph{raw
+KV payloads}: an allocated 4-bit cache also stores per-block
+scales/zero-points and metadata and is rounded up to allocator blocking,
+so it is larger than 1.245184 GB --- capacity planning must use the
+allocated figure, and the payload number is a floor. Total residency: 14
+GB + 1.20586 GB ≈ \textbf{\textasciitilde15.2 GB}, which is a
+single-request fit on one H100 (80 GB) --- but the workload's KV
+population is not: \textasciitilde86 in-flight requests × 1.245184 GB ≈
+107.09 GB of KV exceeds one card's \textasciitilde58 GB KV capacity, so
+the memory gate closes at \textasciitilde2 cards at average concurrency
+(⌈86 ÷ 46⌉ = 2) and ⌈344 ÷ 46⌉ = \textbf{8} at peak (46 slots per card =
+⌊58 GB ÷ 1.245184 GB⌋ = 46; 7 if only the decode-resident population is
+counted, ⌈300 ÷ 46⌉). The trade-off is a quality question, and here we
 must be careful not to assert an architectural theorem where one does
 not exist. Whether a 7B-class model can match the 70B model's answer
 quality on \emph{this} workload is \textbf{not} derivable from parameter
@@ -336,9 +353,9 @@ is \textasciitilde1.25× per card (24,725 ÷ 19,780): \textasciitilde4
 cards at average load and \textasciitilde15 at peak (\hyperref[tab:12.2]{Table 12-2}), with a
 decode-\emph{only} screen (W ≈ 7.5 s, \textasciitilde300 in flight) of
 \textasciitilde2 cards average / \textasciitilde7 decode-only at peak
-(46 slots ÷ 25 ms ≈ 1,840 tok/s per card), leaving prefill as the
-binding constraint. What keeps it from being competitive is quality, the
-still-open Ch 14 gate.
+(46 slots ÷ 25 ms = 1.84K tok/s per card, a conditional target rather
+than a measurement), leaving prefill as the binding constraint. What
+keeps it from being competitive is quality, the still-open Ch 14 gate.
 
 \emph{Memory/residency arithmetic summary.} The canonical weights (140
 GB) + KV (24 GB FP16 at the 9.2K input context) = 164 GB is a
@@ -353,8 +370,8 @@ request with room to spare and fails workload KV residency by
 resident decode KV + \textasciitilde64 GB runtime = 640 GB --- zero
 headroom --- while the \emph{prefill} pool holds only a transient KV
 working set (tens of GB per host) and keeps most of the 436 GB as
-headroom. Candidate (c) is a \textasciitilde15 GB single-request fit on
-one H100, needs \textasciitilde2 cards at average concurrency /
+headroom. Candidate (c) is a \textasciitilde15.2 GB single-request fit
+on one H100, needs \textasciitilde2 cards at average concurrency /
 \textasciitilde8 at peak for its KV population (colocated), and is
 \textbf{provisional} --- its fate turns on the Ch 14 quality-gate
 measurement, not on parameter counting.
@@ -467,24 +484,25 @@ gate and treated as a finalist in the same sentence.
 All three carry forward into the evaluation chapters (Chs 14--16) as
 \emph{conditional finalists} --- the §12.1 definition: advanced with a
 named open gate, not promoted as passed --- each with a distinct test
-plan: (a) and (b) carry the throughput gate open (and the TTFT SLO
-unmeasured), (c) carries the quality gate open, and no candidate is
-excluded pre-measurement. A measured gate failure returns a candidate to
-synthesis, or --- for (c) --- to a labeled sensitivity case. Candidate
-(a), the single 8×H100 host with prefix caching, is the baseline: we
-evaluate throughput at the SLO (TTFT/TPOT compliance under load) on a
-single hardware configuration, cost-per-token recorded as an economic
-by-product, not a gate. Candidate (b), the P/D-disaggregated two-pool,
-is evaluated on the cost of the cross-pool KV transfer (§12.3 sizes it
-at \textasciitilde249 GB/s average / \textasciitilde996 GB/s peak) and
-on the pipeline-overlap efficacy; we measure whether the latency budget
-is maintained under the partitioned layout. Candidate (c), the
-KV-quantized 7B model, is evaluated on the quality-degradation
-trade-off; we compare answer quality against the 70B baseline and
-compute the economic break-even --- the host count at which (c)'s lower
-infrastructure cost offsets its measured quality loss. The synthesis
-method produces these candidates as a set from which the evaluation
-chapter selects on quantitative results, not gut feeling.
+plan: (a) and (b) carry the throughput gate open (and the TTFT SLO and
+the customer quality screen unmeasured), (c) carries the quality gate
+open, and no candidate is excluded pre-measurement. A measured gate
+failure returns a candidate to synthesis, or --- for (c) --- to a
+labeled sensitivity case. Candidate (a), the single 8×H100 host with
+prefix caching, is the baseline: we evaluate throughput at the SLO
+(TTFT/TPOT compliance under load) on a single hardware configuration,
+cost-per-token recorded as an economic by-product, not a gate. Candidate
+(b), the P/D-disaggregated two-pool, is evaluated on the cost of the
+cross-pool KV transfer (§12.3 sizes it at \textasciitilde249 GB/s
+average / \textasciitilde996 GB/s peak) and on the pipeline-overlap
+efficacy; we measure whether the latency budget is maintained under the
+partitioned layout. Candidate (c), the KV-quantized 7B model, is
+evaluated on the quality-degradation trade-off; we compare answer
+quality against the 70B baseline and compute the economic break-even ---
+the host count at which (c)'s lower infrastructure cost offsets its
+measured quality loss. The synthesis method produces these candidates as
+a set from which the evaluation chapter selects on quantitative results,
+not gut feeling.
 
 \ntsection{What We Still Don't Know}\label{what-we-still-dont-know}
 
@@ -506,15 +524,16 @@ As of 2026-08, several questions remain open, each flagged
   to confirm these numbers \textbf{\mbox{{[}HYPOTHESIS{]}}}.
 \item
   \textbf{P/D-disaggregation KV-transfer latency at 70B scale.} The
-  \emph{volume} is determinate: 24.9 GB per request, \textasciitilde249
-  GB/s at 10 rps average and \textasciitilde996 GB/s at 40 rps peak
-  (\textasciitilde20 × 400G ports), \textasciitilde125 ms of TTFT on a
-  200 GB/s link (§12.3). What is unexplored is the \emph{achieved} rate
-  and latency at 70B once routing is included --- layer-wise streaming,
-  KV layout, and overlap with prefill all move the number, so the
-  delivered fraction of that fabric bandwidth depends on the routing
-  library and network topology rather than on the arithmetic
-  \textbf{\mbox{{[}HYPOTHESIS{]}}}.
+  \emph{volume} is determinate: 24.9 GB per request (the 9,500-token
+  final-reservation envelope; the raw 9,200-token prompt payload is
+  24.12 GB), \textasciitilde249 GB/s at 10 rps average and
+  \textasciitilde996 GB/s at 40 rps peak (\textasciitilde20 × 400G
+  ports), \textasciitilde125 ms of TTFT on a 200 GB/s link (§12.3). What
+  is unexplored is the \emph{achieved} rate and latency at 70B once
+  routing is included --- layer-wise streaming, KV layout, and overlap
+  with prefill all move the number, so the delivered fraction of that
+  fabric bandwidth depends on the routing library and network topology
+  rather than on the arithmetic \textbf{\mbox{{[}HYPOTHESIS{]}}}.
 \item
   \textbf{Whether 8-bit KV caching is sufficient for 9.2K context at
   FP16-equivalent quality.} The arithmetic in §12.4 assumes only the 2×
@@ -594,7 +613,7 @@ throughput opens. Candidate (b): a P/D-disaggregated two-pool design on
 separate 8×H100 hosts, which buys independent phase scaling at the cost
 of a second pool plus the KV-transfer fabric (§12.3 sizes the fabric and
 both pool counts). Candidate (c): a KV-quantized 7B model on single H100
-cards --- a \textasciitilde15 GB single-request fit whose quality is
+cards --- a \textasciitilde15.2 GB single-request fit whose quality is
 \emph{provisional}: whether a 7B-class model reaches the required answer
 quality is a hypothesis to be measured (\hyperref[chap:14]{Chapter 14}), not a settled fact.
 (Exercise: recompute (a)'s per-host prefill rate as 989 TFLOP/s × 35\%
@@ -610,36 +629,38 @@ workload's capability/quality threshold on its evaluation set. Because
 that gate is still open \textbf{\mbox{{[}HYPOTHESIS{]}}}, (c) is a
 \emph{conditional finalist} on the §12.1 definition --- advanced for
 measurement, not excluded pre-measurement --- and so are (a) and (b),
-whose open gate is throughput.
+whose open gates are throughput and the customer quality screen.
 
 The near-term decision is then framed by the budget rather than by
 candidate count. On the same per-host basis used above, candidate (c)'s
 peak screen of \textasciitilde15 single-H100 cards costs
 \textasciitilde15 × \$928 ≈ \$13.9K/mo self-host (\textasciitilde\$27.4K
-cloud-equivalent), and its \textasciitilde4--5-card average screen
+cloud-equivalent) --- a \$13,920 \emph{nominal marginal hardware-cost
+screen} (case (i) linear-only; not a fully provisioned deployment) ---
+and its \textasciitilde4--5-card average screen
 \textasciitilde\$3.7--4.6K --- the only one of the three that clears the
-\$15,000 cap at peak on the self-host basis, and only under case (i)
-(linear-only prefill: 15 cards ≈ \$13,920); the case (ii) full-square
-screen (\textasciitilde20 cards ≈ \$18,560) exceeds it. Candidates (a)
-and (b) do not: \textasciitilde21 hosts ≈ \$155.8K/mo and
-\textasciitilde37 hosts (19 prefill + 18 decode, §12.3) ≈ \$274K/mo,
-\textasciitilde10.4× and \textasciitilde18× the budget. The binding
-constraint is therefore economic, not quality, so the quality gate on
-(c) is the one worth running first --- (c) is the only candidate whose
-economics could clear the budget at all, and only in case (i). If it
-fails that gate, the architect reports that no candidate in the
+\$15,000 cap at peak on the self-host basis, and only on that screen;
+the case (ii) full-square screen (\textasciitilde20 cards ≈ \$18,560)
+exceeds it. Candidates (a) and (b) do not: \textasciitilde21 hosts ≈
+\$155.8K/mo and \textasciitilde37 hosts (19 prefill + 18 decode, §12.3)
+≈ \$274K/mo, \textasciitilde10.4× and \textasciitilde18× the budget. The
+binding constraint is therefore economic, not quality, so the quality
+gate on (c) is the one worth running first --- (c) is the only candidate
+whose economics could clear the budget at all, and only in case (i). If
+it fails that gate, the architect reports that no candidate in the
 synthesized set meets the \$15,000 ceiling, and the next move is the
 return-to-synthesis set: renegotiate the budget, shape peak demand, or
 revisit the model class again.
 
 Between (a) and (b) --- both conditional finalists, both with throughput
-open --- the decision hinges on whether (b)'s \textasciitilde1.8× host
-count at peak (\textasciitilde37 vs \textasciitilde21 hosts, §12.3) is
-justified by its operational flexibility: independent scaling of the
-prefill and decode pools, and fault isolation between them. The
-architect presents all three candidates, with the honest throughput
-arithmetic of \hyperref[chap:8]{Chapter 8} (no canonical single host meets the full prefill
-demand alone) and this cost comparison, as the decision foundation.
+and customer-quality gates open --- the decision hinges on whether (b)'s
+\textasciitilde1.8× host count at peak (\textasciitilde37 vs
+\textasciitilde21 hosts, §12.3) is justified by its operational
+flexibility: independent scaling of the prefill and decode pools, and
+fault isolation between them. The architect presents all three
+candidates, with the honest throughput arithmetic of \hyperref[chap:8]{Chapter 8} (no
+canonical single host meets the full prefill demand alone) and this cost
+comparison, as the decision foundation.
 
 \begin{center}\rule{0.5\linewidth}{0.5pt}\end{center}
 
@@ -671,14 +692,16 @@ verdict
 \bottomrule\noalign{}
 \endlastfoot
 (a) 8×H100 with prefix caching & ✓ residency · ✗ workload KV &
-\textbf{open} --- \textasciitilde19.8K tok/s/host; TTFT unmeasured & ---
-(not screened) & \textbf{conditional finalist} · \textasciitilde6 /
-\textasciitilde21 hosts (binding) \\
+\textbf{open} --- \textasciitilde19.8K tok/s/host; TTFT unmeasured &
+\textbf{open} --- reference identity (70B); customer quality unmeasured
+& \textbf{conditional finalist} · \textasciitilde6 / \textasciitilde21
+hosts (binding) \\
 \noalign{\label{tab:12.1}}
 (b) P/D-disaggregated & ✓ per pool · ✗ workload KV & \textbf{open} at
-one prefill host (\textasciitilde19.8K ≪ \textasciitilde92K) & ✓
-reference (70B, as (a)) & \textbf{conditional finalist} ·
-\textasciitilde37 hosts at peak ≈ \textbf{1.8×} \\
+one prefill host (\textasciitilde19.8K ≪ \textasciitilde92K) &
+\textbf{open} --- reference identity (same 70B weights as (a)); customer
+quality unmeasured & \textbf{conditional finalist} · \textasciitilde37
+hosts at peak ≈ \textbf{1.8×} \\
 (c) KV-quantized 7B & ✓ residency · ✗ one card & \textbf{open} ---
 prefill binds (\textasciitilde4 / \textasciitilde15 cards) &
 \textbf{open} (Ch 14) & \textbf{conditional finalist} · quality gate
@@ -686,7 +709,9 @@ first \\
 \end{longtable}
 
 \emph{✓ passes · ✗ fails · \textbf{open} = not yet measured · --- = not
-screened. Counts are hosts for (a)/(b), H100 cards for (c).}
+screened. Reference identity is \textbf{not} a quality pass: the same
+weights fix the comparison point, not the customer's acceptance (Ch 14).
+Counts are hosts for (a)/(b), H100 cards for (c).}
 
 \textbf{Candidate (a) --- 8×H100 with prefix caching} (layout: 1 ×
 8×H100, 640 GB HBM)
@@ -738,8 +763,9 @@ baseline; prefill pool + decode pool)
   phase, not on the colocated scope: the prefill pool carries transient
   KV only (W ≈ 1.08 s → \textasciitilde1 avg / \textasciitilde3 peak),
   the decode pool the decode-resident KV (W ≈ 7.5 s → \textasciitilde5 /
-  \textasciitilde18). Throughput \textbf{open} per pool. Quality ✓
-  reference --- same 70B weights as (a).
+  \textasciitilde18). Throughput \textbf{open} per pool. Quality
+  \textbf{open} --- reference identity only (same 70B weights as (a));
+  customer quality unmeasured (Ch 14).
 \item
   \textbf{Verdict --- conditional finalist.} ✗ throughput at a single
   prefill host (\textasciitilde19.8K ≪ \textasciitilde92K). Prefill pool
@@ -756,17 +782,25 @@ baseline; prefill pool + decode pool)
 \begin{itemize}
 \tightlist
 \item
-  \textbf{Memory.} \textasciitilde15 GB single-request (14 +
-  \textasciitilde1.2). Workload KV does \textbf{not} fit one card:
-  \textasciitilde106 GB avg (86 × 1.235 GB) → \textasciitilde2 cards;
-  \textasciitilde425 GB peak (344 × 1.235 GB) → \textbf{8} (⌈344 ÷ 46⌉ =
-  7.48; 46 slots = \textasciitilde58 GB ÷ 1.235 GB at the 9.5K max
-  context). The 7 is the decode-only count (300 ÷ 46 ≈ 6.5), not the
-  colocated one.
+  \textbf{Memory.} \textasciitilde15.2 GB single-request (14 + 1.20586).
+  Workload KV does \textbf{not} fit one card: \textasciitilde107 GB avg
+  (86 × 1.245184 GB = 107.09) → \textasciitilde2 cards (⌈86 ÷ 46⌉ = 2);
+  \textasciitilde428 GB peak (344 × 1.245184 GB = 428.34) → \textbf{8}
+  (⌈344 ÷ 46⌉ = 7.48; 46 slots = ⌊\textasciitilde58 GB ÷ 1.245184 GB⌋ at
+  the 9.5K max context). The 7 is the decode-only count (⌈300 ÷ 46⌉ =
+  7), not the colocated one. Both counts hold only if the allocator's
+  4-bit blocks are as tight as the raw payload; scales/metadata push the
+  slot count down.
 \item
   \textbf{Throughput.} \textasciitilde24.7K prefill tok/s/card (2N lower
-  bound; \textasciitilde18.4K attention-inclusive); \textasciitilde1.84K
-  decode tok/s/card (46 slots ÷ 25 ms).
+  bound; \textasciitilde18.4K attention-inclusive); decode
+  \textbf{conditional target, not a measurement}: 46 slots ÷ 25 ms =
+  1.84K tok/s/card. The ideal bandwidth floor for a full-context step is
+  (14 GB + 46 × 1.245184 GB) ÷ 3.35 TB/s ≈ \textbf{21.3 ms}, i.e.~the
+  target leaves only \textasciitilde3.7 ms of the 25 ms TPOT for latency
+  and overhead --- and since 1.245184 GB is the raw payload,
+  allocated-cache traffic pushes the floor up, so the target is
+  optimistic rather than measured.
 \item
   \textbf{Gates.} Memory ✓ residency; ✗ one card (\textasciitilde2 cards
   avg / \textasciitilde8 peak colocated). Throughput: prefill binds
@@ -792,17 +826,19 @@ worked examples, not measurement claims.}
 \begin{minipage}[b]{\linewidth}\raggedright
 candidate
 \end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
-open gate
+open gates
 \end{minipage} \\
 \midrule\noalign{}
 \endhead
 \bottomrule\noalign{}
 \endlastfoot
-(a) & throughput open; TTFT SLO unmeasured (Ch 14) \\
+(a) & throughput open; TTFT SLO unmeasured; customer quality unmeasured
+(Ch 14) \\
 \noalign{\label{tab:12.3}}
-(b) & throughput open at a single prefill host; TTFT SLO unmeasured (Ch
-14) \\
-(c) & quality open \\
+(b) & throughput open at a single prefill host; TTFT SLO unmeasured;
+customer quality unmeasured (Ch 14) \\
+(c) & \textbf{quality: open · throughput: open (prefill binds) · SLO:
+open} --- TTFT/TPOT unmeasured (Ch 14) \\
 \end{longtable}
 
 \hyperref[fig:12.1]{Fig 12.1} draws the synthesis: three conditional finalists, where (a) and
@@ -897,17 +933,17 @@ full request, colocated) --- \textbf{binding at both} & prefill pool
 prefill only) --- \textbf{not binding}, the compute screen is; decode
 pool \textasciitilde5 / \textasciitilde18 (10 × 7.5 ÷ 17; 40 × 7.5 ÷ 17;
 W = decode only) & \textasciitilde2 / \textasciitilde8 cards colocated
-(⌈86 ÷ 46⌉; ⌈344 ÷ 46⌉; 46 slots = \textasciitilde58 GB ÷ 1.235 GB at
-9.5K; decode-only, 300 in flight: \textasciitilde7) \\
+(⌈86 ÷ 46⌉ = 2; ⌈344 ÷ 46⌉ = 8; 46 slots = ⌊\textasciitilde58 GB ÷
+1.245184 GB⌋ at 9.5K; decode-only, 300 in flight: ⌈300 ÷ 46⌉ = 7) \\
 Decode pool sizing & no separate pool --- decode shares the host
 (\textasciitilde680 tok/s/host ⇒ \textasciitilde5 / \textasciitilde18
 hosts' worth of slots, inside the binding \textsubscript{6/}21 host
 fleet) & \textasciitilde5 hosts avg / \textasciitilde18 peak (3K ÷ 680 ≈
 4.4; 12K ÷ 680 ≈ 17.6) --- below the \textasciitilde19-host prefill
 compute screen, so decode does \textbf{not} bind & \textasciitilde2
-cards avg / \textasciitilde7 peak decode-only (\textasciitilde1.84K
-tok/s/card) --- below the \textasciitilde15-card prefill screen, so
-decode does \textbf{not} bind \\
+cards avg / \textasciitilde7 peak decode-only (1.84K tok/s/card = 46 ÷
+25 ms, conditional target) --- below the \textasciitilde15-card prefill
+screen, so decode does \textbf{not} bind \\
 Peak headroom (N−1) & not demonstrated & not demonstrated & not
 demonstrated \\
 Monthly fully loaded cost & \textasciitilde21 hosts,
@@ -920,15 +956,16 @@ basis (\textasciitilde\$7.4K/host/mo self-host) ≈ \$274K/mo,
 Ch 16 & \textasciitilde\$13.9K/mo self-host at the
 \textasciitilde15-card case (i) peak screen
 (\textasciitilde\$928/card/mo on the §12.8 basis; \textasciitilde\$27.4K
-cloud-equivalent) and \textasciitilde\$3.7--4.6K at the
-\textasciitilde4--5-card average --- clears a \$15K/mo cap only under
-case (i) (linear-only, \textasciitilde\$13.9K); its case (ii)
-full-square screen (\textasciitilde20 cards ≈ \$18.6K) exceeds it \\
+cloud-equivalent) --- a \textbf{nominal marginal hardware-cost screen}
+(case (i) linear-only; not a fully provisioned deployment) --- and
+\textasciitilde\$3.7--4.6K at the \textasciitilde4--5-card average ---
+clears a \$15K/mo cap only on that screen; its case (ii) full-square
+screen (\textasciitilde20 cards ≈ \$18.6K) exceeds it \\
 Feasibility at declared SLO & \textbf{? unmeasured} --- peak prefill and
 SLO not demonstrated; illustrative screen only & \textbf{? unmeasured}
 --- same peak prefill screen; phase-split defers but does not remove it
-& \textbf{? unmeasured} --- fails the quality gate until measured (Ch
-14) \\
+& \textbf{? unmeasured} --- quality gate open (unmeasured); throughput
+and SLO unmeasured (Ch 14) \\
 \end{longtable}
 
 \emph{Units and scope:} prefill counts for (a)/(b) are 8×H100 hosts; (c)
